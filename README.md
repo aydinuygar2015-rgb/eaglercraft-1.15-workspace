@@ -1,6 +1,7 @@
-# eaglercraft-1.14-workspace
+# eaglercraft-1.15-workspace
 
-### THIS VERSION IS PORTED BY EYMENWSMC!
+### 1.14 IS PORTED BY EYMENWSMC!
+### 1.15 IS PORTED BY SPLASHZONEMC!
 
 ### Java 17 or greater is required!
 
@@ -17,6 +18,12 @@ Run the `MakeOfflineDownload` script in the "target_teavm_javascript" folder (or
 Run the `MakeWASMClientBundle` script in the "target_teavm_wasm_gc" folder (or the `makeMainWasmClientBundle` Gradle task in your IDE) to build the WASM-GC client. This will build the "assets.epw" file which contains all the code and assets if the WASM-GC client, and also create an offline download, the results will be in the "javascript_dist" folder.
 
 The WASM-GC client uses a custom fork of TeaVM, the source is available [here](https://github.com/Eaglercraft-TeaVM-Fork/eagler-teavm).
+
+**To compile the WASM-SIMD client:**
+
+Run the 'MakeWASMClientBundle' script in the "target_teavm_wasm_simd" folder to build the WASM-SIMD client. This will build the "assets.epw" file which contains all the code and assets if the WASM-SIMD client, and also create an offline download, the results will be in the "javascript_dist" folder.
+
+The WASM-SIMD client uses a custom fork of TeaVM, but source is not available:(
 
 **To run the desktop runtime:**
 
