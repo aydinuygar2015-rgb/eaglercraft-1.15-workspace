@@ -16,7 +16,6 @@ import java.util.List;
 import com.mojang.blaze3d.platform.GlStateManager;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import me.jellysquid.mods.sodium.client.gl.arena.GlBufferArena;
 import me.jellysquid.mods.sodium.client.gl.arena.GlBufferSegment;
 import me.jellysquid.mods.sodium.client.render.chunk.ChunkRenderContainer;
 import me.jellysquid.mods.sodium.client.render.chunk.format.DefaultModelVertexFormats;
@@ -26,61 +25,34 @@ import me.jellysquid.mods.sodium.client.render.chunk.region.ChunkRegionManager;
 import net.lax1dude.eaglercraft.EagRuntime;
 import net.lax1dude.eaglercraft.internal.IBufferGL;
 import net.lax1dude.eaglercraft.internal.IVertexArrayGL;
+import net.lax1dude.eaglercraft.internal.PlatformSIMD;
 import net.lax1dude.eaglercraft.internal.buffer.ByteBuffer;
+import net.lax1dude.eaglercraft.internal.buffer.IntBuffer;
 import net.lax1dude.eaglercraft.opengl.EaglercraftGPU;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.chunk.ChunkRender;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.math.BlockPos;
 
-/**
- * Shader-based chunk renderer which makes use of a custom memory allocator on top of large buffer objects to allow
- * for draw call batching without buffer switching.
- *
- * The biggest bottleneck after setting up vertex attribute state is the sheer number of buffer switches and draw calls
- * being performed. In vanilla, the game uses one buffer for every chunk section, which means we need to bind, setup,
- * and draw every chunk individually.
- *
- * In order to reduce the number of these calls, we need to firstly reduce the number of buffer switches. We do this
- * through sub-dividing the world into larger "chunk regions" which then have one large buffer object in OpenGL. From
- * here, we can allocate slices of this buffer to each individual chunk and then only bind it once before drawing. Then,
- * our draw calls can simply point to individual sections within the buffer by manipulating the offset and count
- * parameters.
- *
- * However, an unfortunate consequence is that if we run out of space in a buffer, we need to re-allocate the entire
- * storage, which can take a ton of time! With old OpenGL 2.1 code, the only way to do this would be to copy the buffer's
- * memory from the graphics card over the host bus into CPU memory, allocate a new buffer, and then copy it back over
- * the bus and into graphics card. For reasons that should be obvious, this is extremely inefficient and requires the
- * CPU and GPU to be synchronized.
- *
- * If we make use of more modern OpenGL 3.0 features, we can avoid this transfer over the memory bus and instead just
- * perform the copy between buffers in GPU memory with the aptly named "copy buffer" function. It's still not blazing
- * fast, but it's much better than what we're stuck with in older versions. We can help prevent these re-allocations by
- * sizing our buffers to be a bit larger than what we expect all the chunk data to be, but this wastes memory.
- *
- * In the initial implementation, this solution worked fine enough, but the amount of time being spent on uploading
- * chunks to the large buffers was now a magnitude more than what it was before all of this and it made chunk updates
- * *very* slow. It took some tinkering to figure out what was going wrong here, but at least on the NVIDIA drivers, it
- * seems that updating sub-regions of buffer memory hits some kind of slow path. A workaround for this problem is to
- * create a scratch buffer object and upload the chunk data there *first*, re-allocating the storage each time. Then,
- * you can copy the contents of the scratch buffer into the chunk region buffer, rise and repeat. I'm not happy with
- * this solution, but it performs surprisingly well across all hardware I tried.
- *
- * With both of these changes, the amount of CPU time taken by rendering chunks linearly decreases with the reduction
- * in buffer bind/setup/draw calls. Using the default settings of 4x2x4 chunk region buffers, the number of calls can be
- * reduced up to a factor of ~32x.
- */
 public class MultidrawChunkRenderBackend {
     private static final HFPModelVertexType VERTEX_FORMAT = DefaultModelVertexFormats.MODEL_VERTEX_HFP;
     private static final int VERTEX_STRIDE = VERTEX_FORMAT.getCustomVertexFormat().getStride();
     private static final int INDEX_GROWTH_VERTICES = 1 << 16;
     private static final float MODEL_ORIGIN = 8.0F;
+    private static final float MODEL_SCALE = VERTEX_FORMAT.getModelScale();
+    private static final float INV_MODEL_SCALE = 1.0F / MODEL_SCALE;
 
     private final ChunkRegionManager<MultidrawGraphicsState> bufferManager;
 
     private final ObjectArrayList<ChunkRegion<MultidrawGraphicsState>>[] cachedBatches;
     private final int[] cachedRenderListRevisions;
     private final int[] cachedGeometryRevisions;
+    private final int[] cachedRenderCounts;
+    private final ChunkRender[] cachedFirstRenders;
+    private final ChunkRender[] cachedLastRenders;
+
+    private final float[] regionTransformMat = new float[16];
+    private final float[] simdRegionPosOut = new float[4];
 
     private final IBufferGL uploadBuffer;
     private final IBufferGL indexBuffer;
@@ -100,11 +72,24 @@ public class MultidrawChunkRenderBackend {
         this.cachedBatches = new ObjectArrayList[layerCount];
         this.cachedRenderListRevisions = new int[layerCount];
         this.cachedGeometryRevisions = new int[layerCount];
+        this.cachedRenderCounts = new int[layerCount];
+        this.cachedFirstRenders = new ChunkRender[layerCount];
+        this.cachedLastRenders = new ChunkRender[layerCount];
         for (int i = 0; i < layerCount; ++i) {
             this.cachedBatches[i] = new ObjectArrayList<>();
             this.cachedRenderListRevisions[i] = Integer.MIN_VALUE;
             this.cachedGeometryRevisions[i] = Integer.MIN_VALUE;
+            this.cachedRenderCounts[i] = -1;
         }
+
+        // Column-major SIMD dönüşüm matrisi: (relPos - MODEL_ORIGIN) * INV_MODEL_SCALE
+        this.regionTransformMat[0] = INV_MODEL_SCALE;
+        this.regionTransformMat[5] = INV_MODEL_SCALE;
+        this.regionTransformMat[10] = INV_MODEL_SCALE;
+        this.regionTransformMat[12] = -MODEL_ORIGIN * INV_MODEL_SCALE;
+        this.regionTransformMat[13] = -MODEL_ORIGIN * INV_MODEL_SCALE;
+        this.regionTransformMat[14] = -MODEL_ORIGIN * INV_MODEL_SCALE;
+        this.regionTransformMat[15] = 1.0F;
     }
 
     public MultidrawGraphicsState upload(ChunkRenderContainer render, BufferBuilder builder, MultidrawGraphicsState graphics) {
@@ -153,15 +138,17 @@ public class MultidrawChunkRenderBackend {
                 & -INDEX_GROWTH_VERTICES;
         ByteBuffer indices = EagRuntime.allocateByteBuffer(vertexCapacity * 6);
         try {
+            IntBuffer intIndices = indices.asIntBuffer();
             for (int vertex = 0; vertex < vertexCapacity; vertex += 4) {
-                indices.putInt(vertex);
-                indices.putInt(vertex + 1);
-                indices.putInt(vertex + 2);
-                indices.putInt(vertex);
-                indices.putInt(vertex + 2);
-                indices.putInt(vertex + 3);
+                intIndices.put(vertex);
+                intIndices.put(vertex + 1);
+                intIndices.put(vertex + 2);
+                intIndices.put(vertex);
+                intIndices.put(vertex + 2);
+                intIndices.put(vertex + 3);
             }
-            indices.flip();
+            indices.position(0);
+            indices.limit(vertexCapacity * 6);
 
             EaglercraftGPU.bindGLVertexArray(this.indexBufferUploadVertexArray);
             EaglercraftGPU.bindVAOGLElementArrayBuffer(this.indexBuffer);
@@ -181,37 +168,93 @@ public class MultidrawChunkRenderBackend {
 
         int layerIndex = layer.ordinal();
         ObjectArrayList<ChunkRegion<MultidrawGraphicsState>> batches = this.cachedBatches[layerIndex];
+
+        int renderCount = renders.size();
+        ChunkRender firstRender = renderCount > 0 ? renders.get(0) : null;
+        ChunkRender lastRender = renderCount > 0 ? renders.get(renderCount - 1) : null;
+
         if (this.cachedRenderListRevisions[layerIndex] != renderListRevision
-                || this.cachedGeometryRevisions[layerIndex] != this.geometryRevision) {
+                || this.cachedGeometryRevisions[layerIndex] != this.geometryRevision
+                || this.cachedRenderCounts[layerIndex] != renderCount
+                || this.cachedFirstRenders[layerIndex] != firstRender
+                || this.cachedLastRenders[layerIndex] != lastRender) {
             this.setupDrawBatches(renders, layer, batches);
             this.cachedRenderListRevisions[layerIndex] = renderListRevision;
             this.cachedGeometryRevisions[layerIndex] = this.geometryRevision;
+            this.cachedRenderCounts[layerIndex] = renderCount;
+            this.cachedFirstRenders[layerIndex] = firstRender;
+            this.cachedLastRenders[layerIndex] = lastRender;
         }
 
-        if (batches.isEmpty()) {
+        int batchCount = batches.size();
+        if (batchCount == 0) {
             return;
         }
 
         this.begin();
 
         try {
-            for (ChunkRegion<MultidrawGraphicsState> region : batches) {
-                ChunkDrawCallBatcher batch = region.getDrawBatcher(layer);
+            GlStateManager.pushMatrix();
+            GlStateManager.scalef(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
 
-                GlStateManager.pushMatrix();
-                GlStateManager.translatef((float) ((double) region.getOriginX() - viewX) - MODEL_ORIGIN,
-                        (float) ((double) region.getOriginY() - viewY) - MODEL_ORIGIN,
-                        (float) ((double) region.getOriginZ() - viewZ) - MODEL_ORIGIN);
-                GlStateManager.scalef(VERTEX_FORMAT.getModelScale(), VERTEX_FORMAT.getModelScale(),
-                        VERTEX_FORMAT.getModelScale());
-                EaglercraftGPU.drawChunkRegion(region.getBufferArena().getVertexArray(), batch.getFirstsBuffer(),
-                        batch.getCountsBuffer(), batch.getCount());
-                GlStateManager.popMatrix();
+            float prevX = 0.0F;
+            float prevY = 0.0F;
+            float prevZ = 0.0F;
+
+            if (PlatformSIMD.isSupported()) {
+                float[] mat = this.regionTransformMat;
+                float[] out = this.simdRegionPosOut;
+                for (int i = 0; i < batchCount; ++i) {
+                    ChunkRegion<MultidrawGraphicsState> region = batches.get(i);
+                    ChunkDrawCallBatcher batch = region.getDrawBatcher(layer);
+                    int drawCount = batch.getCount();
+                    if (drawCount <= 0) {
+                        continue;
+                    }
+
+                    float relX = (float) ((double) region.getOriginX() - viewX);
+                    float relY = (float) ((double) region.getOriginY() - viewY);
+                    float relZ = (float) ((double) region.getOriginZ() - viewZ);
+                    PlatformSIMD.transformVec4(mat, relX, relY, relZ, 1.0F, out);
+
+                    float curX = out[0];
+                    float curY = out[1];
+                    float curZ = out[2];
+                    GlStateManager.translatef(curX - prevX, curY - prevY, curZ - prevZ);
+                    prevX = curX;
+                    prevY = curY;
+                    prevZ = curZ;
+
+                    EaglercraftGPU.drawChunkRegion(region.getBufferArena().getVertexArray(), batch.getFirstsBuffer(),
+                            batch.getCountsBuffer(), drawCount);
+                }
+            } else {
+                for (int i = 0; i < batchCount; ++i) {
+                    ChunkRegion<MultidrawGraphicsState> region = batches.get(i);
+                    ChunkDrawCallBatcher batch = region.getDrawBatcher(layer);
+                    int drawCount = batch.getCount();
+                    if (drawCount <= 0) {
+                        continue;
+                    }
+
+                    float curX = ((float) ((double) region.getOriginX() - viewX) - MODEL_ORIGIN) * INV_MODEL_SCALE;
+                    float curY = ((float) ((double) region.getOriginY() - viewY) - MODEL_ORIGIN) * INV_MODEL_SCALE;
+                    float curZ = ((float) ((double) region.getOriginZ() - viewZ) - MODEL_ORIGIN) * INV_MODEL_SCALE;
+
+                    GlStateManager.translatef(curX - prevX, curY - prevY, curZ - prevZ);
+                    prevX = curX;
+                    prevY = curY;
+                    prevZ = curZ;
+
+                    EaglercraftGPU.drawChunkRegion(region.getBufferArena().getVertexArray(), batch.getFirstsBuffer(),
+                            batch.getCountsBuffer(), drawCount);
+                }
             }
+
+            GlStateManager.popMatrix();
         } finally {
             this.end();
         }
-
     }
 
     private void begin() {
@@ -243,7 +286,12 @@ public class MultidrawChunkRenderBackend {
         batches.clear();
 
         for (int i = 0, len = renders.size(); i < len; ++i) {
-            ChunkRenderContainer render = (ChunkRenderContainer) renders.get(i);
+            ChunkRender chunkRender = renders.get(i);
+            if (chunkRender.getCompiledChunk().isLayerEmpty(layer)) {
+                continue;
+            }
+
+            ChunkRenderContainer render = (ChunkRenderContainer) chunkRender;
             MultidrawGraphicsState state = render.getGraphicsState(layer);
             if (state == null) {
                 continue;
@@ -254,14 +302,13 @@ public class MultidrawChunkRenderBackend {
 
             if (!batch.isBuilding()) {
                 batch.begin();
-
                 batches.add(region);
             }
 
             batch.addIndirectDrawCall(state.getElementOffset(), state.getElementCount(), 0, 1);
         }
 
-        for (int i = 0; i < batches.size(); ++i) {
+        for (int i = 0, len = batches.size(); i < len; ++i) {
             batches.get(i).getDrawBatcher(layer).end();
         }
     }
@@ -278,6 +325,9 @@ public class MultidrawChunkRenderBackend {
             this.cachedBatches[i].clear();
             this.cachedRenderListRevisions[i] = Integer.MIN_VALUE;
             this.cachedGeometryRevisions[i] = Integer.MIN_VALUE;
+            this.cachedRenderCounts[i] = -1;
+            this.cachedFirstRenders[i] = null;
+            this.cachedLastRenders[i] = null;
         }
         this.needsRegionCleanup = false;
         ++this.geometryRevision;
@@ -288,7 +338,6 @@ public class MultidrawChunkRenderBackend {
         EaglercraftGPU.destroyGLArrayBuffer(this.uploadBuffer);
         EaglercraftGPU.destroyGLVertexArray(this.indexBufferUploadVertexArray);
         EaglercraftGPU.destroyGLElementArrayBuffer(this.indexBuffer);
-
     }
 
     public static boolean isSupported() {

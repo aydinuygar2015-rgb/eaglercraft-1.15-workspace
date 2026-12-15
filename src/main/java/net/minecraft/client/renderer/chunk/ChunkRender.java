@@ -60,6 +60,7 @@ public class ChunkRender {
    private boolean needsUpdate = true;
    private final BlockPos.MutableBlockPos position = new BlockPos.MutableBlockPos(-1, -1, -1);
    private final BlockPos.MutableBlockPos scratchNeighborPos = new BlockPos.MutableBlockPos();
+   private final BlockPos.MutableBlockPos rebuildBlockPos = new BlockPos.MutableBlockPos();
    private final BlockPos.MutableBlockPos[] mapEnumFacing = Util.make(new BlockPos.MutableBlockPos[6], (p_205125_0_) -> {
       for(int j = 0; j < p_205125_0_.length; ++j) {
          p_205125_0_[j] = new BlockPos.MutableBlockPos();
@@ -169,17 +170,21 @@ public class ChunkRender {
                ChunkSection centralSection = centralChunk.getSections()[sectionIdx];
 
                if (centralSection != null && !centralSection.isEmpty()) {
-                  BlockPos.MutableBlockPos blockpos2 = new BlockPos.MutableBlockPos();
+                  BlockPos.MutableBlockPos blockpos2 = this.rebuildBlockPos;
                   int endX = baseX + 16, endY = baseY + 16, endZ = baseZ + 16;
                   for (int curY = baseY; curY < endY; ++curY) {
                      int subY = curY & 15;
+                     boolean interiorY = subY > 0 && subY < 15;
                      for (int curZ = baseZ; curZ < endZ; ++curZ) {
                         int subZ = curZ & 15;
+                        boolean interiorYZ = interiorY && subZ > 0 && subZ < 15;
                         for (int curX = baseX; curX < endX; ++curX) {
                            int subX = curX & 15;
+                           BlockState blockstate = centralSection.getBlockState(subX, subY, subZ);
+                           if (blockstate.isAir()) continue;
+
                            blockpos2.setPos(curX, curY, curZ);
 
-                           BlockState blockstate = centralSection.getBlockState(subX, subY, subZ);
                            boolean isOpaque = blockstate.isOpaqueCube(cache, blockpos2);
                            if (isOpaque) {
                               visgraph.setOpaqueCube(blockpos2);
@@ -201,8 +206,6 @@ public class ChunkRender {
                               }
                            }
 
-                           if (blockstate.isAir()) continue;
-
                            IFluidState ifluidstate = blockstate.getFluidState();
                            if (!ifluidstate.isEmpty()) {
                               BlockRenderLayer blockrenderlayer1 = ifluidstate.getRenderLayer();
@@ -218,12 +221,44 @@ public class ChunkRender {
                            if (blockstate.getRenderType() != BlockRenderType.INVISIBLE) {
                               if (isOpaque) {
                                  boolean allOpaque = true;
-                                 for (int f2 = 0; f2 < FACINGS.length; ++f2) {
-                                    Direction dir = FACINGS[f2];
-                                    this.scratchNeighborPos.setPos(blockpos2).move(dir);
-                                    if (!cache.getBlockState(this.scratchNeighborPos).isOpaqueCube(cache, this.scratchNeighborPos)) {
+                                 if (interiorYZ && subX > 0 && subX < 15) {
+                                    this.scratchNeighborPos.setPos(curX - 1, curY, curZ);
+                                    if (!centralSection.getBlockState(subX - 1, subY, subZ).isOpaqueCube(cache, this.scratchNeighborPos)) {
                                        allOpaque = false;
-                                       break;
+                                    } else {
+                                       this.scratchNeighborPos.setPos(curX + 1, curY, curZ);
+                                       if (!centralSection.getBlockState(subX + 1, subY, subZ).isOpaqueCube(cache, this.scratchNeighborPos)) {
+                                          allOpaque = false;
+                                       } else {
+                                          this.scratchNeighborPos.setPos(curX, curY - 1, curZ);
+                                          if (!centralSection.getBlockState(subX, subY - 1, subZ).isOpaqueCube(cache, this.scratchNeighborPos)) {
+                                             allOpaque = false;
+                                          } else {
+                                             this.scratchNeighborPos.setPos(curX, curY + 1, curZ);
+                                             if (!centralSection.getBlockState(subX, subY + 1, subZ).isOpaqueCube(cache, this.scratchNeighborPos)) {
+                                                allOpaque = false;
+                                             } else {
+                                                this.scratchNeighborPos.setPos(curX, curY, curZ - 1);
+                                                if (!centralSection.getBlockState(subX, subY, subZ - 1).isOpaqueCube(cache, this.scratchNeighborPos)) {
+                                                   allOpaque = false;
+                                                } else {
+                                                   this.scratchNeighborPos.setPos(curX, curY, curZ + 1);
+                                                   if (!centralSection.getBlockState(subX, subY, subZ + 1).isOpaqueCube(cache, this.scratchNeighborPos)) {
+                                                      allOpaque = false;
+                                                   }
+                                                }
+                                             }
+                                          }
+                                       }
+                                    }
+                                 } else {
+                                    for (int f2 = 0; f2 < FACINGS.length; ++f2) {
+                                       Direction dir = FACINGS[f2];
+                                       this.scratchNeighborPos.setPos(blockpos2).move(dir);
+                                       if (!cache.getBlockState(this.scratchNeighborPos).isOpaqueCube(cache, this.scratchNeighborPos)) {
+                                          allOpaque = false;
+                                          break;
+                                       }
                                     }
                                  }
                                  if (allOpaque) continue;

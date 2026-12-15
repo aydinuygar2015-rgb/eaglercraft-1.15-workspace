@@ -27,23 +27,23 @@ public class MinecraftVersion implements GameVersion {
 
     public MinecraftVersion() {
         this.id = EaglercraftUUID.randomUUID().toString().replaceAll("-", "");
-        this.name = "1.14.4";
+        this.name = "1.15.2";
         this.stable = true;
         this.worldVersion = 1976;
         this.protocolVersion = 498;
         this.packVersion = 4;
         this.buildTime = new Date();
-        this.releaseTarget = "1.14.4";
+        this.releaseTarget = "1.15.2";
     }
 
     protected MinecraftVersion(JsonObject p_i51407_1_) {
         this.id = JSONUtils.getString(p_i51407_1_, "id");
-        this.name = JSONUtils.getString(p_i51407_1_, "name");
-        this.releaseTarget = JSONUtils.getString(p_i51407_1_, "release_target");
+        this.name = "1.15.2";
+        this.releaseTarget = "1.15.2";
         this.stable = JSONUtils.getBoolean(p_i51407_1_, "stable");
-        this.worldVersion = JSONUtils.getInt(p_i51407_1_, "world_version");
-        this.protocolVersion = JSONUtils.getInt(p_i51407_1_, "protocol_version");
-        this.packVersion = JSONUtils.getInt(p_i51407_1_, "pack_version");
+        this.worldVersion = 1976;
+        this.protocolVersion = 498;
+        this.packVersion = 4;
         this.buildTime = new Date(ZonedDateTime.parse(JSONUtils.getString(p_i51407_1_, "build_time")).toInstant().toEpochMilli());
     }
 

@@ -8,6 +8,7 @@ import net.lax1dude.eaglercraft.EagRuntime;
 import net.lax1dude.eaglercraft.profile.RenderHighPoly;
 import net.minecraft.client.GameSettings;
 import net.minecraft.client.Minecraft;
+import net.minecraft.entity.passive.BeeEntity;
 import net.minecraft.client.entity.player.AbstractClientPlayerEntity;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.ActiveRenderInfo;
@@ -254,6 +255,7 @@ public class EntityRendererManager {
       this.register(TraderLlamaEntity.class, new LlamaRenderer(this));
       this.register(LlamaSpitEntity.class, new LlamaSpitRenderer(this));
       this.register(LightningBoltEntity.class, new LightningBoltRenderer(this));
+      this.register(BeeEntity.class, new BeeRenderer(this));
       this.playerRenderer = new PlayerRenderer(this);
       this.skinMap.put("default", this.playerRenderer);
       this.skinMap.put("slim", new PlayerRenderer(this, true));

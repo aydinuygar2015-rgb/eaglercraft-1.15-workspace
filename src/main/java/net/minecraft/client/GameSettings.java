@@ -601,7 +601,7 @@ if ("maxFps".equals(s1)) {
                }
 
                if ("rawMouseInput".equals(s1)) {
-                  this.field_225307_E = "true".equals(s2);
+                  this.field_225307_E = true;
                }
 
                 if ("glDebugVerbosity".equals(s1)) {
@@ -801,7 +801,7 @@ printwriter.println("updatesPerFrame:" + this.updatesPerFrame);
          printwriter.println("narrator:" + this.narrator.func_216827_a());
          printwriter.println("tutorialStep:" + this.tutorialStep.getName());
          printwriter.println("mouseWheelSensitivity:" + this.mouseWheelSensitivity);
-         printwriter.println("rawMouseInput:" + AbstractOption.field_225302_l.get(this));
+         printwriter.println("rawMouseInput:true");
          printwriter.println("glDebugVerbosity:" + this.glDebugVerbosity);
 
          for(KeyBinding keybinding : this.keyBindings) {

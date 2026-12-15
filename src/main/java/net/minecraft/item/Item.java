@@ -384,6 +384,13 @@ public class Item implements IItemProvider {
             return this;
         }
     }
+    public net.minecraft.util.SoundEvent getDrinkSound() {
+   return net.minecraft.util.SoundEvents.ENTITY_GENERIC_DRINK;
+}
+
+public net.minecraft.util.SoundEvent getEatSound() {
+   return net.minecraft.util.SoundEvents.ENTITY_GENERIC_EAT;
+}
 
 	public boolean shouldUseOnTouchEagler(ItemStack stack) {
 		return stack.getItem().isFood() || stack.getItem() instanceof SwordItem || stack.getItem() instanceof AxeItem || stack.getItem() instanceof ToolItem || stack.getItem() instanceof BowItem || stack.getItem() instanceof CrossbowItem;

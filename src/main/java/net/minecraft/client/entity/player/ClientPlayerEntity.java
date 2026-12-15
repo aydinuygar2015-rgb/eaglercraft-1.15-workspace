@@ -117,6 +117,7 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
    private int autoJumpTime;
    private boolean wasFallFlying;
    private int counterInWater;
+   private boolean wasInUnloadedChunk;
 
    public ClientPlayerEntity(Minecraft p_i50990_1_, ClientWorld p_i50990_2_, ClientPlayNetHandler p_i50990_3_, StatisticsManager p_i50990_4_, ClientRecipeBook p_i50990_5_) {
       super(p_i50990_2_, p_i50990_3_.getGameProfile());
@@ -168,25 +169,76 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
    }
 
    public void tick() {
-      if (this.world.isBlockLoaded(new BlockPos(this.posX, 0.0D, this.posZ))) {
-         super.tick();
-         if (this.isPassenger()) {
-            this.connection.sendPacket(new CPlayerPacket.RotationPacket(this.rotationYaw, this.rotationPitch, this.onGround));
-            this.connection.sendPacket(new CInputPacket(this.moveStrafing, this.moveForward, this.movementInput.jump, this.movementInput.sneak));
-            Entity entity = this.getLowestRidingEntity();
-            if (entity != this && entity.canPassengerSteer()) {
-               this.connection.sendPacket(new CMoveVehiclePacket(entity));
+      boolean chunkLoaded = this.world.isBlockLoaded(new BlockPos(this.posX, 0.0D, this.posZ));
+      if (!chunkLoaded) {
+         this.wasInUnloadedChunk = true;
+         if (!this.abilities.isFlying && !this.isSpectator()) {
+            Vec3d motion = this.getMotion();
+            if (motion.y < 0.0D) {
+               this.setMotion(motion.x, 0.0D, motion.z);
             }
-
-         } else {
-            this.onUpdateWalkingPlayer();
+            this.fallDistance = 0.0F;
          }
-
-         for(IAmbientSoundHandler iambientsoundhandler : this.ambientSoundHandlers) {
-            iambientsoundhandler.tick();
+         if (this.isPassenger()) {
+            Entity vehicle = this.getLowestRidingEntity();
+            if (vehicle != null) {
+               Vec3d vMotion = vehicle.getMotion();
+               if (vMotion.y < 0.0D) {
+                  vehicle.setMotion(vMotion.x, 0.0D, vMotion.z);
+               }
+               vehicle.fallDistance = 0.0F;
+            }
          }
-
+      } else if (this.wasInUnloadedChunk) {
+         this.wasInUnloadedChunk = false;
+         if (!this.noClip && !this.abilities.isFlying && !this.isSpectator()) {
+            AxisAlignedBB bb = this.getBoundingBox().shrink(1.0E-4D);
+            if (!this.hasNoCollisions(bb)) {
+               for (int dy = 1; dy <= 24; ++dy) {
+                  if (this.hasNoCollisions(bb.offset(0.0D, (double)dy, 0.0D))) {
+                     this.setPosition(this.posX, this.posY + (double)dy, this.posZ);
+                     Vec3d motion = this.getMotion();
+                     if (motion.y < 0.0D) {
+                        this.setMotion(motion.x, 0.0D, motion.z);
+                     }
+                     break;
+                  }
+               }
+            }
+         }
       }
+
+      super.tick();
+
+      if (!chunkLoaded && !this.abilities.isFlying && !this.isSpectator()) {
+         Vec3d motion = this.getMotion();
+         if (motion.y < 0.0D) {
+            this.setMotion(motion.x, 0.0D, motion.z);
+         }
+         this.fallDistance = 0.0F;
+         if (!this.isInWater()) {
+            this.onGround = true;
+         }
+      }
+
+      if (this.isPassenger()) {
+         this.connection.sendPacket(new CPlayerPacket.RotationPacket(this.rotationYaw, this.rotationPitch, this.onGround));
+         this.connection.sendPacket(new CInputPacket(this.moveStrafing, this.moveForward, this.movementInput.jump, this.movementInput.sneak));
+         Entity entity = this.getLowestRidingEntity();
+         if (entity != this && entity.canPassengerSteer()) {
+            this.connection.sendPacket(new CMoveVehiclePacket(entity));
+         }
+      } else {
+         this.onUpdateWalkingPlayer();
+      }
+
+      for(IAmbientSoundHandler iambientsoundhandler : this.ambientSoundHandlers) {
+         iambientsoundhandler.tick();
+      }
+
+   }
+   private boolean hasNoCollisions(AxisAlignedBB bb) {
+      return this.world.getCollisionShapes(this, bb, Collections.emptySet()).allMatch(VoxelShape::isEmpty);
    }
 
    private void onUpdateWalkingPlayer() {
@@ -796,6 +848,12 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
    }
 
    public void move(MoverType typeIn, Vec3d pos) {
+      if (pos.y < 0.0D && !this.abilities.isFlying && !this.isSpectator()) {
+         if (!this.world.isBlockLoaded(new BlockPos(this.posX, 0.0D, this.posZ))
+                 || !this.world.isBlockLoaded(new BlockPos(this.posX + pos.x, 0.0D, this.posZ + pos.z))) {
+            pos = new Vec3d(pos.x, 0.0D, pos.z);
+         }
+      }
       double d0 = this.posX;
       double d1 = this.posZ;
       super.move(typeIn, pos);

@@ -25,7 +25,7 @@ public class MouseSettingsScreen extends Screen {
 
     protected void init() {
         this.field_213045_b = new OptionsRowList(this.mc, this.width, this.height, 32, this.height - 32, 25);
-        if (InputMappings.func_224790_a()) {
+        if (false && InputMappings.func_224790_a()) {
             this.field_213045_b.func_214335_a(Stream.concat(Arrays.stream(OPTIONS), Stream.of(AbstractOption.field_225302_l)).toArray((p_223702_0_) -> {
                 return new AbstractOption[p_223702_0_];
             }));

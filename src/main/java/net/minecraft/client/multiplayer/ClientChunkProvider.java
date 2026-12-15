@@ -17,14 +17,17 @@ import net.minecraft.world.IBlockReader;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.Biomes;
 import net.minecraft.world.chunk.*;
 import net.minecraft.world.gen.ChunkGenerator;
 import net.minecraft.world.lighting.WorldLightManager;
+import net.minecraft.util.registry.Registry;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
 @OnlyIn(Dist.CLIENT)
@@ -103,7 +106,13 @@ public class ClientChunkProvider extends AbstractChunkProvider implements ChunkS
                     return null;
                 }
 
-                chunk = new Chunk(p_217250_1_, new ChunkPos(p_217250_2_, p_217250_3_), new Biome[256]);
+                Biome[] biomes = new Biome[256];
+                Biome fallbackBiome = Biomes.PLAINS;
+                if (fallbackBiome != null) {
+                    Arrays.fill(biomes, fallbackBiome);
+                }
+
+                chunk = new Chunk(p_217250_1_, new ChunkPos(p_217250_2_, p_217250_3_), biomes);
                 chunk.read(p_217250_4_, p_217250_5_, p_217250_6_, p_217250_7_);
                 this.array.replace(i, chunk);
             } else {

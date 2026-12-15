@@ -234,6 +234,15 @@ public class PlatformInput {
 	private static int mouseUngrabTimeout = -1;
 	private static boolean pointerLockFlag = false;
 	private static boolean pointerLockWaiting = false;
+	private static boolean rawMouseInput = true;
+	private static long lastMouseButtonTime = 0L;
+
+	private static void centerVirtualCursor() {
+		if(windowWidth > 0 && windowHeight > 0) {
+			mouseX = windowWidth / 2;
+			mouseY = windowHeight / 2;
+		}
+	}
 
 	private static final int FULLSCREEN_NONE = 0;
 	private static final int FULLSCREEN_CORE = 1;
@@ -261,13 +270,78 @@ public class PlatformInput {
 		void call();
 	}
 
-	@JSBody(params = { "win", "cb" }, script = "win.__curEaglerX188UnloadListenerCB = cb; if((typeof win.__isEaglerX188UnloadListenerSet === \"string\") && win.__isEaglerX188UnloadListenerSet === \"yes\") return; win.onbeforeunload = function(evt) { if(win.__curEaglerX188UnloadListenerCB) win.__curEaglerX188UnloadListenerCB(); return false; }; win.__isEaglerX188UnloadListenerSet = \"yes\";")
+	@JSBody(params = { "win", "cb" }, script = "win.__curEaglerX188UnloadListenerCB = cb;"
+			+ "if((typeof win.__isEaglerX188UnloadListenerSet === \"string\") && win.__isEaglerX188UnloadListenerSet === \"yes\") return;"
+			+ "win.onbeforeunload = function(evt) {"
+			+ "  if(win.__curEaglerX188UnloadListenerCB) win.__curEaglerX188UnloadListenerCB();"
+			+ "  if(win.document && win.document.pointerLockElement) {"
+			+ "    if(evt) { evt.preventDefault(); evt.returnValue = \"\"; }"
+			+ "    return \"\";"
+			+ "  }"
+			+ "  return false;"
+			+ "};"
+			+ "win.__isEaglerX188UnloadListenerSet = \"yes\";")
 	private static native void onBeforeCloseRegister(Window win, UnloadCallback cb);
+
+	@JSBody(params = { "win" }, script = ""
+			+ "var nav = win.navigator;"
+			+ "if(!nav || !nav.keyboard || !nav.keyboard.lock) return;"
+			+ "var doc = win.document;"
+			+ "var isFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || (win.matchMedia && win.matchMedia(\"(display-mode: fullscreen)\").matches));"
+			+ "if(isFs) {"
+			+ "  nav.keyboard.lock().catch(function() {});"
+			+ "} else if(nav.keyboard.unlock) {"
+			+ "  try { nav.keyboard.unlock(); } catch(e) {}"
+			+ "}")
+	private static native void syncKeyboardLockJS(Window win);
+
+	@JSBody(params = { "win" }, script = ""
+			+ "if(win.__eaglerInputShieldInstalled) return;"
+			+ "win.__eaglerInputShieldInstalled = true;"
+			+ "win.addEventListener(\"wheel\", function(e) {"
+			+ "  if(e.ctrlKey || e.metaKey || (win.document && win.document.pointerLockElement)) {"
+			+ "    e.preventDefault();"
+			+ "  }"
+			+ "}, { passive: false, capture: true });"
+			+ "var blockedCtrl = {"
+			+ "  \"KeyW\": true, \"KeyT\": true, \"KeyN\": true, \"KeyR\": true,"
+			+ "  \"KeyS\": true, \"KeyP\": true, \"KeyF\": true, \"KeyG\": true,"
+			+ "  \"KeyH\": true, \"KeyJ\": true, \"KeyU\": true, \"KeyD\": true,"
+			+ "  \"KeyL\": true, \"KeyK\": true, \"KeyE\": true, \"KeyO\": true,"
+			+ "  \"Tab\": true, \"Minus\": true, \"Equal\": true, \"Digit0\": true,"
+			+ "  \"NumpadAdd\": true, \"NumpadSubtract\": true, \"Numpad0\": true"
+			+ "};"
+			+ "win.addEventListener(\"keydown\", function(e) {"
+			+ "  var locked = !!(win.document && win.document.pointerLockElement);"
+			+ "  if((e.ctrlKey || e.metaKey) && (blockedCtrl[e.code] || (locked && e.code === \"KeyA\"))) {"
+			+ "    e.preventDefault();"
+			+ "  }"
+			+ "  if(e.code === \"Tab\" || e.code === \"AltLeft\" || e.code === \"AltRight\" || (e.code && /^F([1-9]|1[0-2])$/.test(e.code))) {"
+			+ "    e.preventDefault();"
+			+ "  }"
+			+ "}, { capture: true });"
+			+ "var syncLock = function() {"
+			+ "  var nav = win.navigator;"
+			+ "  if(!nav || !nav.keyboard || !nav.keyboard.lock) return;"
+			+ "  var doc = win.document;"
+			+ "  var isFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || (win.matchMedia && win.matchMedia(\"(display-mode: fullscreen)\").matches));"
+			+ "  if(isFs) {"
+			+ "    nav.keyboard.lock().catch(function() {});"
+			+ "  } else if(nav.keyboard.unlock) {"
+			+ "    try { nav.keyboard.unlock(); } catch(err) {}"
+			+ "  }"
+			+ "};"
+			+ "win.document.addEventListener(\"fullscreenchange\", syncLock);"
+			+ "win.document.addEventListener(\"webkitfullscreenchange\", syncLock);"
+			+ "win.document.addEventListener(\"mozfullscreenchange\", syncLock);"
+			+ "win.document.addEventListener(\"pointerlockchange\", syncLock);")
+	private static native void installBrowserInputShield(Window win);
 
 	static void initHooks(Window window, HTMLElement parent_, HTMLCanvasElement canvaz) {
 		win = window;
 		parent = parent_;
 		canvas = canvaz;
+		installBrowserInputShield(win);
 		canvas.getStyle().setProperty("cursor", "default");
 		lastWasResizedWindowWidth = -2;
 		lastWasResizedWindowHeight = -2;
@@ -336,6 +410,7 @@ public class PlatformInput {
 				evt.preventDefault();
 				evt.stopPropagation();
 				if(tryGrabCursorHook()) return;
+				lastMouseButtonTime = System.currentTimeMillis();
 				int b = evt.getButton();
 				b = b == 1 ? 2 : (b == 2 ? 1 : b);
 				if(b >= 0 && b < buttonStates.length) buttonStates[b] = true;
@@ -354,6 +429,7 @@ public class PlatformInput {
 			public void handleEvent(MouseEvent evt) {
 				evt.preventDefault();
 				evt.stopPropagation();
+				lastMouseButtonTime = System.currentTimeMillis();
 				int b = evt.getButton();
 				b = b == 1 ? 2 : (b == 2 ? 1 : b);
 				if(b >= 0 && b < buttonStates.length) buttonStates[b] = false;
@@ -373,10 +449,13 @@ public class PlatformInput {
 				evt.preventDefault();
 				evt.stopPropagation();
 				if(pointerLockFlag) {
-					mouseDX += evt.getMovementX();
-					mouseDY -= evt.getMovementY();
-					mouseX += (int)(evt.getMovementX() * windowDPI);
-					mouseY -= (int)(evt.getMovementY() * windowDPI);
+					int mx = evt.getMovementX();
+					int my = evt.getMovementY();
+					long sinceBtn = System.currentTimeMillis() - lastMouseButtonTime; boolean isSpike = (sinceBtn >= 0L && sinceBtn < 50L && (Math.abs(mx) > 70 || Math.abs(my) > 70)) || Math.abs(mx) > 280 || Math.abs(my) > 280; if(!isSpike) {
+						mouseDX += mx;
+						mouseDY -= my;
+					}
+					centerVirtualCursor();
 				} else {
 					mouseX = (int)(getOffsetX(evt, touchOffsetXTeaVM) * windowDPI);
 					mouseY = windowHeight - (int)(getOffsetY(evt, touchOffsetYTeaVM) * windowDPI) - 1;
@@ -638,6 +717,7 @@ public class PlatformInput {
 			@Override
 			public void handleEvent(Event evt) {
 				isWindowFocused = true;
+				syncKeyboardLockJS(win);
 			}
 		});
 		
@@ -653,11 +733,14 @@ public class PlatformInput {
 					Window.setTimeout(new TimerHandler() {
 						@Override
 						public void onTimer() {
-							boolean grab = isPointerLockedImpl();
+							lastMouseButtonTime = System.currentTimeMillis();
+						boolean grab = isPointerLockedImpl();
 							if(!grab) {
 								if(pointerLockFlag) {
 									mouseUngrabTimer = PlatformRuntime.steadyTimeMillis();
 								}
+							} else {
+								syncKeyboardLockJS(win);
 							}
 							pointerLockFlag = grab;
 						}
@@ -703,7 +786,10 @@ public class PlatformInput {
 				TeaVMUtils.addEventListener(fullscreenQuery, "change", fullscreen = new EventListener<Event>() {
 					@Override
 					public void handleEvent(Event evt) {
-						if (!mediaQueryMatches(evt)) {
+						if (mediaQueryMatches(evt)) {
+							lockKeys();
+							lockKeys = true;
+						} else {
 							unlockKeys();
 							lockKeys = false;
 						}
@@ -1248,10 +1334,16 @@ public class PlatformInput {
 	}
 
 	public static int mouseGetX() {
+		if(pointerLockFlag || isPointerLocked()) {
+			centerVirtualCursor();
+		}
 		return mouseX;
 	}
 
 	public static int mouseGetY() {
+		if(pointerLockFlag || isPointerLocked()) {
+			centerVirtualCursor();
+		}
 		return mouseY;
 	}
 
@@ -1275,6 +1367,7 @@ public class PlatformInput {
 		if(grab) {
 			pointerLockWaiting = true;
 			callRequestPointerLock(canvas);
+			syncKeyboardLockJS(win);
 			if(mouseUngrabTimeout != -1) Window.clearTimeout(mouseUngrabTimeout);
 			mouseUngrabTimeout = -1;
 			if(t - mouseUngrabTimer < 3000l) {
@@ -1295,6 +1388,17 @@ public class PlatformInput {
 		}
 		mouseDX = 0.0D;
 		mouseDY = 0.0D;
+		centerVirtualCursor();
+	}
+
+	public static void setRawMouseInput(boolean enable) {
+		rawMouseInput = true;
+		if(pointerLockSupported != POINTER_LOCK_NONE && pointerLockFlag && isPointerLockedImpl()) {
+			callRequestPointerLock(canvas);
+		}
+		if(pointerLockFlag || isPointerLocked()) {
+			centerVirtualCursor();
+		}
 	}
 
 	private static boolean tryGrabCursorHook() {
@@ -1312,7 +1416,7 @@ public class PlatformInput {
 		switch(pointerLockSupported) {
 		case POINTER_LOCK_CORE:
 			try {
-				el.requestPointerLock();
+				requestPointerLockUnadjusted(el, rawMouseInput);
 			}catch(Throwable t) {
 			}
 			break;
@@ -1327,6 +1431,9 @@ public class PlatformInput {
 			break;
 		}
 	}
+
+	@JSBody(params = { "el", "unadjusted" }, script = "try { var p = el.requestPointerLock({ unadjustedMovement: unadjusted }); if (p && typeof p.catch === 'function') { p.catch(function() { try { el.requestPointerLock(); } catch(e) {} }); } } catch(e) { try { el.requestPointerLock(); } catch(e2) {} }")
+	private static native void requestPointerLockUnadjusted(HTMLElement el, boolean unadjusted);
 
 	@JSBody(params = { "el" }, script = "el.mozRequestPointerLock();")
 	private static native void mozRequestPointerLock(HTMLElement el);
@@ -1397,7 +1504,12 @@ public class PlatformInput {
 	}
 
 	public static void mouseSetCursorPosition(int x, int y) {
-		// obsolete
+		if(pointerLockFlag || isPointerLocked()) {
+			centerVirtualCursor();
+		} else {
+			mouseX = x;
+			mouseY = y;
+		}
 	}
 
 	public static boolean mouseIsInsideWindow() {
@@ -1624,11 +1736,11 @@ public class PlatformInput {
 			}
 			callExitFullscreen(win.getDocument());
 		} else {
+			callRequestFullscreen(canvas);
 			if (keyboardLockSupported) {
 				lockKeys();
 				lockKeys = true;
 			}
-			callRequestFullscreen(canvas);
 		}
 	}
 
@@ -1636,10 +1748,10 @@ public class PlatformInput {
 		return fullscreenSupported != FULLSCREEN_NONE && mediaQueryMatches(fullscreenQuery);
 	}
 
-	@JSBody(params = { }, script = "navigator.keyboard.lock();")
+	@JSBody(params = { }, script = "try { var p = navigator.keyboard.lock(); if(p && p.catch) p.catch(function(){}); } catch(e) {}")
 	private static native void lockKeys();
 
-	@JSBody(params = { }, script = "navigator.keyboard.unlock();")
+	@JSBody(params = { }, script = "try { navigator.keyboard.unlock(); } catch(e) {}")
 	private static native void unlockKeys();
 
 	@JSBody(params = { }, script = "return !!(navigator.keyboard && navigator.keyboard.lock);")
@@ -1671,7 +1783,7 @@ public class PlatformInput {
 		}
 	}
 
-	@JSBody(params = { "el" }, script = "el.requestFullscreen();")
+	@JSBody(params = { "el" }, script = "var p = el.requestFullscreen(); if(p && p.then) { p.then(function() { if(navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(function(){}); }).catch(function(){}); }")
 	private static native void requestFullscreen(HTMLElement element);
 
 	@JSBody(params = { "el" }, script = "el.webkitRequestFullscreen();")

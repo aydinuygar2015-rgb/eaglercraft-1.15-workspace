@@ -133,12 +133,12 @@ public abstract class AbstractOption {
         return p_216675_1_.getDisplayString() + String.format("%.2f", p_216675_1_.func_216725_b(d0));
     });
     public static final BooleanOption field_225302_l = new BooleanOption("options.rawMouseInput", (p_225287_0_) -> {
-        return p_225287_0_.field_225307_E;
+        return true;
     }, (p_225259_0_, p_225259_1_) -> {
-        p_225259_0_.field_225307_E = p_225259_1_;
+        p_225259_0_.field_225307_E = true;
         MainWindow mainwindow = Minecraft.getInstance().mainWindow;
         if (mainwindow != null) {
-            mainwindow.func_224798_d(p_225259_1_);
+            mainwindow.func_224798_d(true);
         }
 
     });

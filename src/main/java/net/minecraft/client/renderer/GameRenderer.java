@@ -1832,11 +1832,12 @@ public class GameRenderer implements AutoCloseable, IResourceManagerReloadListen
       EaglerDeferredPipeline.instance.beginDrawHDRTranslucent();
       DeferredStateManager.setDefaultMaterialConstants();
 
-      if (conf.is_rendering_realisticWater) {
-         EaglerDeferredPipeline.instance.beginDrawRealisticWaterSurface();
-         this.mc.worldRenderer.renderBlockLayer(BlockRenderLayer.TRANSLUCENT, activerenderinfo);
-         EaglerDeferredPipeline.instance.endDrawRealisticWaterSurface();
-      }
+       if (conf.is_rendering_realisticWater) {
+          this.mc.getTextureManager().bindTexture(AtlasTexture.LOCATION_BLOCKS_TEXTURE);
+          EaglerDeferredPipeline.instance.beginDrawRealisticWaterSurface();
+          this.mc.worldRenderer.renderBlockLayer(BlockRenderLayer.TRANSLUCENT, activerenderinfo);
+          EaglerDeferredPipeline.instance.endDrawRealisticWaterSurface();
+       }
 
       EaglerDeferredPipeline.instance.applyGBufferFog();
 

@@ -490,6 +490,9 @@ public class PlatformInput {
 			glfwSetInputMode(win, GLFW_RAW_MOUSE_MOTION, grab ? GLFW_TRUE : GLFW_FALSE);
 		}
 	}
+	public static void setRawMouseInput(boolean enable) {
+		glfwSetInputMode(win, GLFW_RAW_MOUSE_MOTION, windowMouseGrabbed ? GLFW_TRUE : GLFW_FALSE);
+	}
 
 	public static boolean mouseGrabSupported() {
 		return true;

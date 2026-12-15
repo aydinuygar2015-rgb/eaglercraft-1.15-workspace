@@ -685,6 +685,10 @@ public class Blocks {
     public static final Block STRUCTURE_BLOCK = register("structure_block", new StructureBlock(Block.Properties.create(Material.IRON, MaterialColor.LIGHT_GRAY).hardnessAndResistance(-1.0F, 3600000.0F).noDrops()));
     public static final Block JIGSAW = register("jigsaw", new JigsawBlock(Block.Properties.create(Material.IRON, MaterialColor.LIGHT_GRAY).hardnessAndResistance(-1.0F, 3600000.0F).noDrops()));
     public static final Block COMPOSTER = register("composter", new ComposterBlock(Block.Properties.create(Material.WOOD).hardnessAndResistance(0.6F).sound(SoundType.WOOD)));
+    public static final Block HONEY_BLOCK = register("honey_block", new HoneyBlock(Block.Properties.create(Material.CLAY, MaterialColor.ADOBE).variableOpacity().sound(SoundType.HONEY)));
+public static final Block BEE_NEST = register("bee_nest", new BeehiveBlock(Block.Properties.create(Material.WOOD).hardnessAndResistance(0.3F).sound(SoundType.WOOD)));
+public static final Block BEEHIVE = register("beehive", new BeehiveBlock(Block.Properties.create(Material.WOOD).hardnessAndResistance(0.6F).sound(SoundType.WOOD)));
+public static final Block HONEYCOMB_BLOCK = register("honeycomb_block", new Block(Block.Properties.create(Material.CLAY, MaterialColor.ADOBE).hardnessAndResistance(0.6F).sound(SoundType.CORAL)));
 
     private static Block register(String key, Block p_222382_1_) {
         return Registry.register(Registry.BLOCK, key, p_222382_1_);

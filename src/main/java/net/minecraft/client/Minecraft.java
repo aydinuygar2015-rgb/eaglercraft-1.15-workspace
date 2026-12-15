@@ -251,7 +251,7 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
         this.gameDir = gameConfig.folderInfo.gameDir;
         this.fileAssets = gameConfig.folderInfo.assetsDir;
         this.fileResourcepacks = gameConfig.folderInfo.resourcePacksDir;
-        this.launchedVersion = gameConfig.gameInfo.version;
+        this.launchedVersion = "1.15.2";
         this.versionType = gameConfig.gameInfo.versionType;
         this.profileProperties = gameConfig.userInfo.profileProperties;
         this.packFinder = new DownloadingPackFinder(new VFile2(this.gameDir, "server-resource-packs"), gameConfig.folderInfo.getAssetsIndex());
@@ -471,7 +471,7 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
         PointerInputAbstraction.init(this);
         this.touchOverlayRenderer = new TouchOverlayRenderer(this);
         this.mainWindow.setVsync(this.gameSettings.vsync);
-        this.mainWindow.func_224798_d(this.gameSettings.field_225307_E);
+        this.mainWindow.func_224798_d(true);
         this.mainWindow.setLogOnGlError();
 
         if (this.serverName != null) {

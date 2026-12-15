@@ -1139,12 +1139,12 @@ public abstract class LivingEntity extends Entity {
     }
 
     protected SoundEvent getDrinkSound(ItemStack p_213351_1_) {
-        return SoundEvents.ENTITY_GENERIC_DRINK;
-    }
+   return p_213351_1_.getItem().getDrinkSound();
+}
 
-    public SoundEvent getEatSound(ItemStack itemStackIn) {
-        return SoundEvents.ENTITY_GENERIC_EAT;
-    }
+protected SoundEvent getEatSound(ItemStack itemStackIn) {
+   return itemStackIn.getItem().getEatSound();
+}
 
     public boolean isOnLadder() {
         if (this.isSpectator()) {

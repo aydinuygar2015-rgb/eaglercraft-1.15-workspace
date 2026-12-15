@@ -35,6 +35,7 @@ public enum ProtocolType {
             this.registerPacket(PacketDirection.CLIENTBOUND, SSpawnPlayerPacket.class, SSpawnPlayerPacket::new);
             this.registerPacket(PacketDirection.CLIENTBOUND, SAnimateHandPacket.class, SAnimateHandPacket::new);
             this.registerPacket(PacketDirection.CLIENTBOUND, SStatisticsPacket.class, SStatisticsPacket::new);
+            this.registerPacket(PacketDirection.CLIENTBOUND, SPlayerDiggingPacket.class, SPlayerDiggingPacket::new);
             this.registerPacket(PacketDirection.CLIENTBOUND, SAnimateBlockBreakPacket.class, SAnimateBlockBreakPacket::new);
             this.registerPacket(PacketDirection.CLIENTBOUND, SUpdateTileEntityPacket.class, SUpdateTileEntityPacket::new);
             this.registerPacket(PacketDirection.CLIENTBOUND, SBlockActionPacket.class, SBlockActionPacket::new);
@@ -119,7 +120,6 @@ public enum ProtocolType {
             this.registerPacket(PacketDirection.CLIENTBOUND, SPlayEntityEffectPacket.class, SPlayEntityEffectPacket::new);
             this.registerPacket(PacketDirection.CLIENTBOUND, SUpdateRecipesPacket.class, SUpdateRecipesPacket::new);
             this.registerPacket(PacketDirection.CLIENTBOUND, STagsListPacket.class, STagsListPacket::new);
-            this.registerPacket(PacketDirection.CLIENTBOUND, SPlayerDiggingPacket.class, SPlayerDiggingPacket::new);
             this.registerPacket(PacketDirection.SERVERBOUND, CConfirmTeleportPacket.class, CConfirmTeleportPacket::new);
             this.registerPacket(PacketDirection.SERVERBOUND, CQueryTileEntityNBTPacket.class, CQueryTileEntityNBTPacket::new);
             this.registerPacket(PacketDirection.SERVERBOUND, CSetDifficultyPacket.class, CSetDifficultyPacket::new);

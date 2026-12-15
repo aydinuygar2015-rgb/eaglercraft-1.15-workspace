@@ -798,6 +798,24 @@ public class SoundEvents {
    public static final SoundEvent ENTITY_ZOMBIE_VILLAGER_DEATH = register("entity.zombie_villager.death");
    public static final SoundEvent ENTITY_ZOMBIE_VILLAGER_HURT = register("entity.zombie_villager.hurt");
    public static final SoundEvent ENTITY_ZOMBIE_VILLAGER_STEP = register("entity.zombie_villager.step");
+   public static final SoundEvent BLOCK_HONEY_BLOCK_BREAK = register("block.honey_block.break");
+   public static final SoundEvent BLOCK_HONEY_BLOCK_FALL = register("block.honey_block.fall");
+   public static final SoundEvent BLOCK_HONEY_BLOCK_HIT = register("block.honey_block.hit");
+   public static final SoundEvent BLOCK_HONEY_BLOCK_PLACE = register("block.honey_block.place");
+   public static final SoundEvent BLOCK_HONEY_BLOCK_SLIDE = register("block.honey_block.slide");
+   public static final SoundEvent BLOCK_HONEY_BLOCK_STEP = register("block.honey_block.step");
+   public static final SoundEvent ITEM_HONEY_BOTTLE_DRINK = register("item.honey_bottle.drink");
+   public static final SoundEvent BLOCK_BEEHIVE_DRIP = register("block.beehive.drip");
+public static final SoundEvent BLOCK_BEEHIVE_ENTER = register("block.beehive.enter");
+public static final SoundEvent BLOCK_BEEHIVE_EXIT = register("block.beehive.exit");
+public static final SoundEvent BLOCK_BEEHIVE_SHEAR = register("block.beehive.shear");
+public static final SoundEvent BLOCK_BEEHIVE_WORK = register("block.beehive.work");
+public static final SoundEvent ENTITY_BEE_DEATH = register("entity.bee.death");
+public static final SoundEvent ENTITY_BEE_HURT = register("entity.bee.hurt");
+public static final SoundEvent ENTITY_BEE_LOOP_AGGRESSIVE = register("entity.bee.loop_aggressive");
+public static final SoundEvent ENTITY_BEE_LOOP = register("entity.bee.loop");
+public static final SoundEvent ENTITY_BEE_STING = register("entity.bee.sting");
+public static final SoundEvent ENTITY_BEE_POLLINATE = register("entity.bee.pollinate");
 
    private static SoundEvent register(String key) {
       return Registry.register(Registry.SOUND_EVENT, key, new SoundEvent(new ResourceLocation(key)));

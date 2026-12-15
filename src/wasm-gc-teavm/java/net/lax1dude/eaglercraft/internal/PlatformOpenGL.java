@@ -73,6 +73,8 @@ public class PlatformOpenGL {
 	static final int CAP_B_BIT_WEBGL_MULTI_DRAW = 4;
 	static int capBBits = 0;
 
+	private static ByteBuffer reflexSyncBuffer = null;
+
 	static void initContext() {
 		glesVers = getCapBits(0);
 		vertexArrayImpl = getCapBits(1);
@@ -228,7 +230,7 @@ public class PlatformOpenGL {
 	}
 
 	@Import(module = "platformOpenGL", name = "glGenVertexArrays")
-	public static native WebGLVertexArray _wglGenVertexArraysN();
+	static native WebGLVertexArray _wglGenVertexArraysN();
 
 	public static IProgramGL _wglCreateProgram() {
 		return new OpenGLObjects.ProgramGL(_wglCreateProgramN());
@@ -240,8 +242,6 @@ public class PlatformOpenGL {
 	public static IShaderGL _wglCreateShader(int type) {
 		WebGLShader shader = _wglCreateShaderN(type);
 		if(shader == null) {
-			// Workaround for chrome not handling lost context correctly in shaderSource
-			// "Failed to execute 'shaderSource' on 'WebGL2RenderingContext': parameter 1 is not of type 'WebGLShader'."
 			if (PlatformInput.contextLost()) {
 				throw new ContextLostError();
 			} else {
@@ -635,7 +635,7 @@ public class PlatformOpenGL {
 	}
 
 	@Import(module = "platformOpenGL", name = "glDetachShader")
-	public static native void _wglDetachShaderN(WebGLProgram prog, WebGLShader shader);
+	static native void _wglDetachShaderN(WebGLProgram prog, WebGLShader shader);
 
 	public static void _wglLinkProgram(IProgramGL prog) {
 		_wglLinkProgramN(((OpenGLObjects.ProgramGL)prog).ptr);
@@ -910,6 +910,18 @@ public class PlatformOpenGL {
 
 	@Import(module = "platformOpenGL", name = "glGetError")
 	public static native int _wglGetError();
+
+	public static void _wglFlush() {
+		_wglGetError();
+	}
+
+	public static void _wglFinish() {
+		if (reflexSyncBuffer == null) {
+			reflexSyncBuffer = WASMGCBufferAllocator.allocateByteBuffer(4);
+		}
+		reflexSyncBuffer.clear();
+		_wglReadPixels(0, 0, 1, 1, 0x1908, 0x1401, reflexSyncBuffer);
+	}
 
 	public static int checkOpenGLESVersion() {
 		return glesVers;

@@ -573,25 +573,32 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler {
 
     public void handleChunkData(SChunkDataPacket packetIn) {
         PacketThreadUtil.checkThreadAndEnqueue(packetIn, this, this.client);
-        int i = packetIn.getChunkX();
-        int j = packetIn.getChunkZ();
-        Chunk chunk = this.world.getChunkProvider().func_217250_a(this.world, i, j, packetIn.getReadBuffer(), packetIn.getHeightmapTags(), packetIn.getAvailableSections(), packetIn.isFullChunk());
-        if (chunk != null && packetIn.isFullChunk()) {
-            this.world.addEntitiesToChunk(chunk);
+        if (this.world == null || this.world.getChunkProvider() == null) {
+            LOGGER.warn("Skipping SChunkDataPacket because world or chunkProvider is null");
+            return;
         }
-
-        if (chunk != null && !packetIn.isFullChunk()) {
-            this.client.worldRenderer.scheduleChunkSectionsForRebuild(i, j, packetIn.getAvailableSections());
-        }
-
-        for (CompoundNBT compoundnbt : packetIn.getTileEntityTags()) {
-            BlockPos blockpos = new BlockPos(compoundnbt.getInt("x"), compoundnbt.getInt("y"), compoundnbt.getInt("z"));
-            TileEntity tileentity = this.world.getTileEntity(blockpos);
-            if (tileentity != null) {
-                tileentity.read(compoundnbt);
+        try {
+            int i = packetIn.getChunkX();
+            int j = packetIn.getChunkZ();
+            Chunk chunk = this.world.getChunkProvider().func_217250_a(this.world, i, j, packetIn.getReadBuffer(), packetIn.getHeightmapTags(), packetIn.getAvailableSections(), packetIn.isFullChunk());
+            if (chunk != null && packetIn.isFullChunk()) {
+                this.world.addEntitiesToChunk(chunk);
             }
-        }
 
+            if (chunk != null && !packetIn.isFullChunk() && this.client.worldRenderer != null) {
+                this.client.worldRenderer.scheduleChunkSectionsForRebuild(i, j, packetIn.getAvailableSections());
+            }
+
+            for (CompoundNBT compoundnbt : packetIn.getTileEntityTags()) {
+                BlockPos blockpos = new BlockPos(compoundnbt.getInt("x"), compoundnbt.getInt("y"), compoundnbt.getInt("z"));
+                TileEntity tileentity = this.world.getTileEntity(blockpos);
+                if (tileentity != null) {
+                    tileentity.read(compoundnbt);
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.error("Failed to handle chunk data at {}, {}", packetIn.getChunkX(), packetIn.getChunkZ(), e);
+        }
     }
 
     public void processChunkUnload(SUnloadChunkPacket packetIn) {
@@ -1665,7 +1672,7 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler {
             LOGGER.error("Couldn't read \"{}\" packet as an eaglercraft plugin message!", resourcelocation);
             LOGGER.error(e);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            LOGGER.error("Failed to handle custom payload packet on channel {}", resourcelocation, e);
         }
 
     }
@@ -1861,13 +1868,17 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler {
 
     public void func_217270_a(SUpdateViewDistancePacket p_217270_1_) {
         PacketThreadUtil.checkThreadAndEnqueue(p_217270_1_, this, this.client);
-        this.field_217287_m = p_217270_1_.func_218758_b();
-        this.world.getChunkProvider().setViewDistance(p_217270_1_.func_218758_b());
+        this.field_217287_m = Math.max(2, p_217270_1_.func_218758_b());
+        if (this.world != null && this.world.getChunkProvider() != null) {
+            this.world.getChunkProvider().setViewDistance(this.field_217287_m);
+        }
     }
 
     public void func_217267_a(SUpdateChunkPositionPacket p_217267_1_) {
         PacketThreadUtil.checkThreadAndEnqueue(p_217267_1_, this, this.client);
-        this.world.getChunkProvider().setCenter(p_217267_1_.func_218755_b(), p_217267_1_.func_218754_c());
+        if (this.world != null && this.world.getChunkProvider() != null) {
+            this.world.getChunkProvider().setCenter(p_217267_1_.func_218755_b(), p_217267_1_.func_218754_c());
+        }
     }
 
     public void func_225312_a(SPlayerDiggingPacket p_225312_1_) {

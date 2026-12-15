@@ -810,6 +810,14 @@ public class PlatformOpenGL {
 		return glGetError();
 	}
 
+	public static void _wglFlush() {
+		glFlush();
+	}
+
+	public static void _wglFinish() {
+		glFinish();
+	}
+
 	public static int checkOpenGLESVersion() {
 		return glesVers;
 	}

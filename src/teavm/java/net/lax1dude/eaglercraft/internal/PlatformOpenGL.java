@@ -6,6 +6,7 @@ import java.util.List;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.teavm.jso.JSBody;
 import org.teavm.jso.webgl.WebGLUniformLocation;
 
 import net.lax1dude.eaglercraft.internal.buffer.ByteBuffer;
@@ -588,7 +589,6 @@ public class PlatformOpenGL {
 
     public static final void _wglDrawArrays(int mode, int first, int count) {
         ctx.drawArrays(mode, first, count);
-        //checkErr("_wglDrawArrays(" + mode + ", " + first + ", " + count + ");");
     }
 
     public static final void _wglMultiDrawArrays(int mode, IntBuffer firsts, IntBuffer counts, int drawCount) {
@@ -622,12 +622,10 @@ public class PlatformOpenGL {
             default:
                 throw new UnsupportedOperationException();
         }
-        //checkErr("_wglDrawArraysInstanced(" + mode + ", " + first + ", " + count + ", " + instanced + ");");
     }
 
     public static final void _wglDrawElements(int mode, int count, int type, int offset) {
         ctx.drawElements(mode, count, type, offset);
-        //checkErr("_wglDrawElements(" + mode + ", " + count + ", " + type + ", " + offset + ");");
     }
 
     public static final void _wglDrawRangeElements(int mode, int start, int end, int count, int type, int offset) {
@@ -666,7 +664,6 @@ public class PlatformOpenGL {
             default:
                 throw new UnsupportedOperationException();
         }
-        //checkErr("_wglDrawElementsInstanced(" + mode + ", " + count + ", " + type + ", " + offset + ", " + instanced + ");");
     }
 
     public static final IUniformGL _wglGetUniformLocation(IProgramGL obj, String name) {
@@ -831,6 +828,24 @@ public class PlatformOpenGL {
 
     public static final int _wglGetError() {
         return ctx.getError();
+    }
+
+    @JSBody(params = { "ctx" }, script = "if (ctx) { ctx.flush(); }")
+    private static native void _wglFlushN(WebGL2RenderingContext ctx);
+
+    @JSBody(params = { "ctx" }, script = "if (ctx) { ctx.finish(); }")
+    private static native void _wglFinishN(WebGL2RenderingContext ctx);
+
+    public static final void _wglFlush() {
+        if (ctx != null) {
+            _wglFlushN(ctx);
+        }
+    }
+
+    public static final void _wglFinish() {
+        if (ctx != null) {
+            _wglFinishN(ctx);
+        }
     }
 
     public static final int checkOpenGLESVersion() {

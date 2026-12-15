@@ -81,7 +81,9 @@ async function initPlatformInput(inputImports) {
 	var pointerLockSupported = false;
 	var pointerLockFlag = false;
 	var pointerLockWaiting = false;
+	var rawMouseInput = true;
 	var mouseUngrabTimer = 0;
+	var lastMouseButtonTime = 0;
 	var mouseGrabTimer = 0;
 	var mouseUngrabTimeout = -1;
 
@@ -121,6 +123,25 @@ async function initPlatformInput(inputImports) {
 		fullscreenChange: null,
 		visibilitychange: null
 	};
+
+	function requestCanvasPointerLock() {
+		try {
+			const lockPromise = canvasElement.requestPointerLock({ "unadjustedMovement": true });
+			if (lockPromise && typeof lockPromise.catch === "function") {
+				lockPromise.catch(function() {
+					try {
+						canvasElement.requestPointerLock();
+					} catch (ex2) {
+					}
+				});
+			}
+		} catch (ex) {
+			try {
+				canvasElement.requestPointerLock();
+			} catch (ex2) {
+			}
+		}
+	}
 
 	touchKeyboardOpenZone = document.createElement("div");
 	touchKeyboardOpenZone.classList.add("_eaglercraftX_keyboard_open_zone");
@@ -229,6 +250,7 @@ async function initPlatformInput(inputImports) {
 	});
 
 	canvasElement.addEventListener("mousedown", /** @type {function(Event)} */ (currentEventListeners.mousedown = function(/** MouseEvent */ evt) {
+		lastMouseButtonTime = performance.now();
 		evt.preventDefault();
 		evt.stopPropagation();
 		if(pointerLockSupported && pointerLockFlag && document.pointerLockElement !== canvasElement) {
@@ -244,6 +266,7 @@ async function initPlatformInput(inputImports) {
 	}));
 
 	canvasElement.addEventListener("mouseup", /** @type {function(Event)} */ (currentEventListeners.mouseup = function(/** MouseEvent */ evt) {
+		lastMouseButtonTime = performance.now();
 		evt.preventDefault();
 		evt.stopPropagation();
 		pushEvent(EVENT_TYPE_INPUT, EVENT_INPUT_MOUSE, {
@@ -257,12 +280,21 @@ async function initPlatformInput(inputImports) {
 	canvasElement.addEventListener("mousemove", /** @type {function(Event)} */ (currentEventListeners.mousemove = function(/** MouseEvent */ evt) {
 		evt.preventDefault();
 		evt.stopPropagation();
+		var mx = evt.movementX || 0;
+		var my = evt.movementY || 0;
+		var isLocked = pointerLockFlag || (pointerLockSupported && document.pointerLockElement === canvasElement);
+		if (isLocked) {
+			var sinceBtn = performance.now() - lastMouseButtonTime;
+			if ((sinceBtn >= 0 && sinceBtn < 45 && (Math.abs(mx) > 70 || Math.abs(my) > 70)) || Math.abs(mx) > 280 || Math.abs(my) > 280) {
+				return;
+			}
+		}
 		pushEvent(EVENT_TYPE_INPUT, EVENT_INPUT_MOUSE, {
 			"eventType": EVENT_MOUSE_MOVE,
 			"posX": evt.offsetX,
 			"posY": evt.offsetY,
-			"movementX": evt.movementX,
-			"movementY": evt.movementY
+			"movementX": mx,
+			"movementY": my
 		});
 	}));
 
@@ -394,7 +426,7 @@ async function initPlatformInput(inputImports) {
 			evt.preventDefault();
 			evt.stopPropagation();
 		}
-		pushEvent(EVENT_TYPE_INPUT, EVENT_INPUT_KEYBOARD, createKeyEvent(EVENT_KEY_UP, evt));
+		pushEvent(EVENT_TYPE_INPUT, EVENT_INPUT_KEYBOARD, createKeyEvent(evt.repeat ? EVENT_KEY_REPEAT : EVENT_KEY_UP, evt));
 	}));
 
 	touchKeyboardOpenZone.addEventListener("touchstart", /** @type {function(Event)} */ (currentEventListeners.touchKeyboardOpenZone_touchstart = function(/** TouchEvent */ evt) {
@@ -418,7 +450,8 @@ async function initPlatformInput(inputImports) {
 	if(pointerLockSupported) {
 		document.addEventListener("pointerlockchange", /** @type {function(Event)} */ (currentEventListeners.pointerlock = function(evt) {
 			window.setTimeout(function() {
-				const grab = (document.pointerLockElement === canvasElement);
+				lastMouseButtonTime = performance.now();
+			const grab = (document.pointerLockElement === canvasElement);
 				if(!grab) {
 					if(pointerLockFlag) {
 						mouseUngrabTimer = performance.now() | 0;
@@ -669,18 +702,12 @@ async function initPlatformInput(inputImports) {
 		mouseGrabTimer = t;
 		if(grab) {
 			pointerLockWaiting = true;
-			try {
-				canvasElement.requestPointerLock();
-			}catch(ex) {
-			}
+			requestCanvasPointerLock();
 			if(mouseUngrabTimeout !== -1) window.clearTimeout(mouseUngrabTimeout);
 			mouseUngrabTimeout = -1;
 			if(t - mouseUngrabTimer < 3000) {
 				mouseUngrabTimeout = window.setTimeout(function() {
-					try {
-						canvasElement.requestPointerLock();
-					}catch(ex) {
-					}
+					requestCanvasPointerLock();
 				}, 3100 - (t - mouseUngrabTimer));
 			}
 		}else {
@@ -697,6 +724,16 @@ async function initPlatformInput(inputImports) {
 	};
 
 	inputImports["mouseSetGrabbed"] = mouseSetGrabbed;
+
+	/**
+	 * @param {boolean} enable
+	 */
+	inputImports["setRawMouseInput"] = function(enable) {
+		rawMouseInput = true;
+		if (pointerLockSupported && pointerLockFlag && document.pointerLockElement === canvasElement) {
+			requestCanvasPointerLock();
+		}
+	};
 
 	/**
 	 * @return {boolean}
@@ -1176,6 +1213,7 @@ function initNoPlatformInput(inputImports) {
 	setUnsupportedFunc(inputImports, platfInputName, "updatePlatformAndSleep");
 	setUnsupportedFunc(inputImports, platfInputName, "isVSyncSupported");
 	setUnsupportedFunc(inputImports, platfInputName, "mouseSetGrabbed");
+	setUnsupportedFunc(inputImports, platfInputName, "setRawMouseInput");
 	setUnsupportedFunc(inputImports, platfInputName, "isMouseGrabSupported");
 	setUnsupportedFunc(inputImports, platfInputName, "isMouseGrabbed");
 	setUnsupportedFunc(inputImports, platfInputName, "isPointerLocked");

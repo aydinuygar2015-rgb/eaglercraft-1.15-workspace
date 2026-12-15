@@ -45,6 +45,7 @@ import net.minecraft.world.SerializableTickList;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldType;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.Biomes;
 import net.minecraft.world.gen.DebugChunkGenerator;
 import net.minecraft.world.gen.Heightmap;
 import net.minecraft.world.gen.feature.structure.StructureStart;
@@ -520,6 +521,10 @@ public class Chunk implements IChunk {
 
    @OnlyIn(Dist.CLIENT)
    public void read(PacketBuffer buffer, CompoundNBT nbt, int availableSections, boolean isFullChunk) {
+      if (buffer == null) {
+         return;
+      }
+
       Predicate<BlockPos> predicate = isFullChunk ? (p_217315_0_) -> {
          return true;
       } : (p_217323_1_) -> {
@@ -539,20 +544,30 @@ public class Chunk implements IChunk {
                this.sections[i] = chunksection;
             }
 
-            chunksection.read(buffer);
+            if (buffer.readableBytes() > 0) {
+               chunksection.read(buffer);
+            }
          }
       }
 
-      if (isFullChunk) {
+      if (isFullChunk && this.blockBiomeArray != null) {
+         Biome fallbackBiome = Biomes.PLAINS;
          for(int j = 0; j < this.blockBiomeArray.length; ++j) {
-            this.blockBiomeArray[j] = Registry.BIOME.getByValue(buffer.readInt());
+            if (buffer.readableBytes() >= 4) {
+               Biome biome = Registry.BIOME.getByValue(buffer.readInt());
+               this.blockBiomeArray[j] = biome != null ? biome : fallbackBiome;
+            } else if (this.blockBiomeArray[j] == null) {
+               this.blockBiomeArray[j] = fallbackBiome;
+            }
          }
       }
 
-      for(Heightmap.Type heightmap$type : Heightmap.Type.values()) {
-         String s = heightmap$type.getId();
-         if (nbt.contains(s, 12)) {
-            this.setHeightmap(heightmap$type, nbt.getLongArray(s));
+      if (nbt != null) {
+         for(Heightmap.Type heightmap$type : Heightmap.Type.values()) {
+            String s = heightmap$type.getId();
+            if (nbt.contains(s, 12)) {
+               this.setHeightmap(heightmap$type, nbt.getLongArray(s));
+            }
          }
       }
 

@@ -5,6 +5,21 @@ import com.google.common.collect.Sets;
 import com.mojang.datafixers.Dynamic;
 import net.lax1dude.eaglercraft.Random;
 import net.minecraft.block.Block;
+import java.util.Collections;
+import java.util.List;
+import com.google.common.collect.Lists;
+import net.minecraft.block.BeehiveBlock;
+import net.minecraft.block.Blocks;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.passive.BeeEntity;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tileentity.BeehiveTileEntity;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.Direction;
+import net.minecraft.world.IWorld;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.Biomes;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.material.Material;
@@ -121,6 +136,9 @@ public abstract class AbstractTreeFeature<T extends IFeatureConfig> extends Feat
         Set<BlockPos> set = Sets.newHashSet();
         MutableBoundingBox mutableboundingbox = MutableBoundingBox.getNewBoundingBox();
         boolean flag = this.place(set, worldIn, rand, pos, mutableboundingbox);
+   if (flag) {
+      this.tryPlaceBeeNest(set, worldIn, rand, pos);
+   }
         if (mutableboundingbox.minX > mutableboundingbox.maxX) {
             return false;
         } else {
@@ -193,4 +211,76 @@ public abstract class AbstractTreeFeature<T extends IFeatureConfig> extends Feat
     }
 
     protected abstract boolean place(Set<BlockPos> changedBlocks, IWorldGenerationReader worldIn, Random rand, BlockPos position, MutableBoundingBox p_208519_5_);
+    private void tryPlaceBeeNest(Set<BlockPos> changedBlocks, IWorldGenerationReader worldIn, Random rand, BlockPos trunkPos) {
+   if (!(this instanceof TreeFeature) && !(this instanceof BigTreeFeature) && !(this instanceof BirchTreeFeature)) {
+      return;
+   }
+   if (!(worldIn instanceof IWorld)) {
+      return;
+   }
+
+   IWorld iworld = (IWorld)worldIn;
+   boolean isSapling = worldIn instanceof World;
+   float chance = 0.0F;
+
+   if (isSapling) {
+      if (this.hasFlowerNearby(iworld, trunkPos)) {
+         chance = 0.05F;
+      }
+   } else {
+      Biome biome = iworld.getBiome(trunkPos);
+      if (biome == Biomes.PLAINS || biome == Biomes.SUNFLOWER_PLAINS) {
+         chance = 0.05F;
+      } else if (biome == Biomes.FLOWER_FOREST) {
+         chance = 0.02F;
+      } else if (biome == Biomes.FOREST || biome == Biomes.WOODED_HILLS || biome == Biomes.BIRCH_FOREST || biome == Biomes.BIRCH_FOREST_HILLS || biome == Biomes.TALL_BIRCH_FOREST || biome == Biomes.TALL_BIRCH_HILLS) {
+         chance = 0.002F;
+      }
+   }
+
+   if (chance <= 0.0F || rand.nextFloat() >= chance) {
+      return;
+   }
+
+   List<BlockPos> trunkCandidates = Lists.newArrayList(changedBlocks);
+      trunkCandidates.sort((a, b) -> Integer.compare(a.getY(), b.getY()));
+
+      List<Direction> directions = Lists.newArrayList(BeehiveBlock.GENERATE_DIRECTIONS);
+      Collections.shuffle(directions, rand);
+
+      for (BlockPos logPos : trunkCandidates) {
+         if (logPos.getY() <= trunkPos.getY() || !iworld.getBlockState(logPos).isIn(BlockTags.LOGS)) {
+            continue;
+         }
+         for (Direction dir : directions) {
+            BlockPos nestPos = logPos.offset(dir);
+            BlockPos frontPos = nestPos.offset(dir);
+            BlockPos aboveNest = nestPos.up();
+            if (iworld.getBlockState(aboveNest).isIn(BlockTags.LEAVES) && iworld.getBlockState(nestPos).isAir() && iworld.getBlockState(frontPos).isAir()) {
+               iworld.setBlockState(nestPos, Blocks.BEE_NEST.getDefaultState().with(BeehiveBlock.FACING, dir), 3);
+               TileEntity tileentity = iworld.getTileEntity(nestPos);
+               if (tileentity instanceof BeehiveTileEntity) {
+                  BeehiveTileEntity beehivetileentity = (BeehiveTileEntity)tileentity;
+                  int beeCount = isSapling ? (1 + rand.nextInt(3)) : 3;
+                  for (int i = 0; i < beeCount; ++i) {
+                     BeeEntity beeentity = EntityType.BEE.create(iworld.getWorld());
+                     if (beeentity != null) {
+                        beehivetileentity.tryEnterHive(beeentity, false, rand.nextInt(599));
+                     }
+                  }
+               }
+               return;
+            }
+         }
+      }
+   }
+   private boolean hasFlowerNearby(IWorld worldIn, BlockPos pos) {
+      for (BlockPos checkPos : BlockPos.getAllInBoxMutable(pos.add(-2, -1, -2), pos.add(2, 1, 2))) {
+         BlockState state = worldIn.getBlockState(checkPos);
+         if (state.isIn(BlockTags.SMALL_FLOWERS) || state.getBlock() == Blocks.SUNFLOWER || state.getBlock() == Blocks.LILAC || state.getBlock() == Blocks.ROSE_BUSH || state.getBlock() == Blocks.PEONY) {
+            return true;
+         }
+      }
+      return false;
+   }
 }

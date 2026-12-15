@@ -525,5 +525,182 @@ public class PlatformApplication {
 
 	@JSBody(params = { "str" }, script = "window.minecraftServer = str;")
 	public static native void setMCServerWindowGlobal(String str);
+@JSFunctor
+	public static interface ModDrawStringFn extends JSObject {
+		void call(String text, int x, int y, int color);
+	}
 
+	@JSFunctor
+	public static interface ModDrawRectFn extends JSObject {
+		void call(int left, int top, int right, int bottom, int color);
+	}
+
+	@JSFunctor
+	public static interface ModChatFn extends JSObject {
+		void call(String msg);
+	}
+
+	@JSFunctor
+	public static interface ModGetNumberFn extends JSObject {
+		double call();
+	}
+
+	@JSFunctor
+	public static interface ModGetStringFn extends JSObject {
+		String call();
+	}
+
+	@JSFunctor
+	public static interface ModEngineActionFn extends JSObject {
+		void call(String action, String a1, String a2, String a3, double n1, double n2);
+	}
+
+	@JSFunctor
+	public static interface ModEngineQueryFn extends JSObject {
+		double call(String query, double arg);
+	}
+
+	@JSBody(params = { "drawStr", "drawRect", "chat", "sendChat", "getFPS", "getX", "getY", "getZ", "getYaw", "getPitch", "getPlayerName", "isInWorld", "engineAct", "engineQry" }, script =
+			"window.__eaglerModsList = window.__eaglerModsList || [];" +
+			"window.__eaglerModListeners = window.__eaglerModListeners || {};" +
+			"window.__eaglerCustomItems = window.__eaglerCustomItems || {};" +
+			"window.__eaglerCustomBlocks = window.__eaglerCustomBlocks || {};" +
+			"window.__eaglerCustomEntities = window.__eaglerCustomEntities || {};" +
+			"window.EaglerAPI = {" +
+			"  drawString: function(t, x, y, c) { drawStr(String(t), x | 0, y | 0, c | 0); }," +
+			"  drawRect: function(l, t, r, b, c) { drawRect(l | 0, t | 0, r | 0, b | 0, c | 0); }," +
+			"  chat: function(m) { chat(String(m)); }," +
+			"  sendChat: function(m) { sendChat(String(m)); }," +
+			"  getFPS: function() { return getFPS(); }," +
+			"  getX: function() { return getX(); }," +
+			"  getY: function() { return getY(); }," +
+			"  getZ: function() { return getZ(); }," +
+			"  getYaw: function() { return getYaw(); }," +
+			"  getPitch: function() { return getPitch(); }," +
+			"  getPlayerName: function() { return getPlayerName(); }," +
+			"  isInWorld: function() { return isInWorld() > 0.5; }," +
+			"  on: function(ev, fn) { if (typeof fn === 'function') { (window.__eaglerModListeners[ev] = window.__eaglerModListeners[ev] || []).push(fn); } }," +
+			"  perf: {" +
+			"    setMaxParticles: function(n) { engineAct('perf:maxParticles', '', '', '', Number(n), 0); }," +
+			"    getMaxParticles: function() { return engineQry('perf:maxParticles', 0); }," +
+			"    setEntityDistance: function(d) { engineAct('perf:entityDistance', '', '', '', Number(d), 0); }," +
+			"    getEntityDistance: function() { return engineQry('perf:entityDistance', 0); }," +
+			"    setShadows: function(b) { engineAct('perf:shadows', '', '', '', b ? 1 : 0, 0); }," +
+			"    setParticles: function(b) { engineAct('perf:particles', '', '', '', b ? 1 : 0, 0); }," +
+			"    setDynamicFPS: function(b, idleFps) { engineAct('perf:dynamicFps', '', '', '', b ? 1 : 0, Number(idleFps || 15)); }," +
+			"    getCulledEntities: function() { return engineQry('perf:culledEntities', 0); }," +
+			"    getLoadedEntities: function() { return engineQry('perf:loadedEntities', 0); }," +
+			"    getParticleCount: function() { return engineQry('perf:particleCount', 0); }," +
+			"    getUsedMemoryMB: function() { return engineQry('perf:usedMemMB', 0); }" +
+			"  }," +
+			"  registerItem: function(def) {" +
+			"    if (!def || !def.id) return;" +
+			"    window.__eaglerCustomItems[def.id] = def;" +
+			"    engineAct('registerItem', String(def.id), String(def.name || def.id), String(def.texture || ''), Number(def.damage || 1), Number(def.maxStack || 64));" +
+			"    if (typeof def.onUse === 'function') EaglerAPI.on('item:use:' + def.id, def.onUse);" +
+			"    if (typeof def.onAttack === 'function') EaglerAPI.on('item:attack:' + def.id, def.onAttack);" +
+			"  }," +
+			"  giveItem: function(id, count) {" +
+			"    var def = window.__eaglerCustomItems[id];" +
+			"    if (!def) { chat('§cBilinmeyen ozel esya: ' + id); return; }" +
+			"    var cnt = (count || 1) | 0;" +
+			"    var safeName = String(def.name || id).replace(/\"/g, '\\\\\"');" +
+			"    var base = def.baseItem || 'minecraft:diamond_sword';" +
+			"    var dmg = Number(def.damage || 1);" +
+			"    var nbt = '{EaglerModItem:\"' + id + '\",Unbreakable:1b,display:{Name:\\'{\"text\":\"' + safeName + '\",\"italic\":false}\\'},AttributeModifiers:[{AttributeName:\"generic.attackDamage\",Name:\"generic.attackDamage\",Amount:' + dmg + ',Operation:0,UUIDLeast:912341,UUIDMost:44123,Slot:\"mainhand\"}]}';" +
+			"    sendChat('/give @p ' + base + nbt + ' ' + cnt);" +
+			"  }," +
+			"  registerBlock: function(def) {" +
+			"    if (!def || !def.id) return;" +
+			"    window.__eaglerCustomBlocks[def.id] = def;" +
+			"    engineAct('registerBlock', String(def.id), String(def.name || def.id), String(def.texture || ''), Number(def.hardness || 1.5), 0);" +
+			"    if (typeof def.onPlace === 'function') EaglerAPI.on('block:place:' + def.id, def.onPlace);" +
+			"    if (typeof def.onBreak === 'function') EaglerAPI.on('block:break:' + def.id, def.onBreak);" +
+			"    if (typeof def.onInteract === 'function') EaglerAPI.on('block:interact:' + def.id, def.onInteract);" +
+			"  }," +
+			"  giveBlock: function(id, count) {" +
+			"    var def = window.__eaglerCustomBlocks[id];" +
+			"    if (!def) { chat('§cBilinmeyen ozel blok: ' + id); return; }" +
+			"    var cnt = (count || 1) | 0;" +
+			"    var safeName = String(def.name || id).replace(/\"/g, '\\\\\"');" +
+			"    var base = def.baseBlock || 'minecraft:stone';" +
+			"    var nbt = '{EaglerModBlock:\"' + id + '\",display:{Name:\\'{\"text\":\"' + safeName + '\",\"italic\":false}\\'}}';" +
+			"    sendChat('/give @p ' + base + nbt + ' ' + cnt);" +
+			"  }," +
+			"  placeBlock: function(id, x, y, z) {" +
+			"    var bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);" +
+			"    sendChat('/setblock ' + bx + ' ' + by + ' ' + bz + ' minecraft:stone');" +
+			"    engineAct('placeBlock', String(id), bx + ',' + by + ',' + bz, '', 0, 0);" +
+			"  }," +
+			"  registerEntity: function(def) {" +
+			"    if (!def || !def.id) return;" +
+			"    window.__eaglerCustomEntities[def.id] = def;" +
+			"    if (def.texture) engineAct('registerTexture', 'entity_' + def.id, String(def.texture), '', 0, 0);" +
+			"    engineAct('registerEntity', String(def.id), String(def.name || def.id), String(def.model || 'biped'), Number(def.scale || 1.0), Number(def.health || 20.0));" +
+			"  }," +
+			"  spawnEntity: function(id, x, y, z) {" +
+			"    var def = window.__eaglerCustomEntities[id];" +
+			"    if (!def) { chat('§cBilinmeyen ozel varlik: ' + id); return; }" +
+			"    var sx = (x !== undefined) ? Number(x).toFixed(2) : getX().toFixed(2);" +
+			"    var sy = (y !== undefined) ? Number(y).toFixed(2) : getY().toFixed(2);" +
+			"    var sz = (z !== undefined) ? Number(z).toFixed(2) : getZ().toFixed(2);" +
+			"    var safeName = String(def.name || id).replace(/\"/g, '\\\\\"');" +
+			"    var base = def.baseMob || 'minecraft:zombie';" +
+			"    var hp = Number(def.health || 20);" +
+			"    var nbt = '{CustomName:\\'{\"text\":\"' + safeName + '\"}\\',CustomNameVisible:1b,Tags:[\"EaglerModEntity:' + id + '\"],Health:' + hp + 'f,Attributes:[{Name:\"generic.maxHealth\",Base:' + hp + '}]}';" +
+			"    sendChat('/summon ' + base + ' ' + sx + ' ' + sy + ' ' + sz + ' ' + nbt);" +
+			"  }" +
+			"};" +
+			"window.registerMod = function(mod) {" +
+			"  if (!mod || typeof mod !== 'object') return;" +
+			"  window.__eaglerModsList.push(mod);" +
+			"  if (typeof mod.onEnable === 'function') { try { mod.onEnable(); } catch(e) { console.error('[Mod onEnable]', e); } }" +
+			"};" +
+			"window.__eaglerResetMods = function() {" +
+			"  var list = window.__eaglerModsList || [];" +
+			"  for (var i = 0; i < list.length; i++) {" +
+			"    if (typeof list[i].onDisable === 'function') { try { list[i].onDisable(); } catch(e) { console.error('[Mod onDisable]', e); } }" +
+			"  }" +
+			"  window.__eaglerModsList = [];" +
+			"  window.__eaglerModListeners = {};" +
+			"  window.__eaglerCustomItems = {};" +
+			"  window.__eaglerCustomBlocks = {};" +
+			"  window.__eaglerCustomEntities = {};" +
+			"};" +
+			"window.__eaglerDispatchModEvent = function(ev, a, b, c) {" +
+			"  var list = window.__eaglerModsList || [];" +
+			"  for (var i = 0; i < list.length; i++) {" +
+			"    var fn = list[i][ev];" +
+			"    if (typeof fn === 'function') { try { fn.call(list[i], a, b, c); } catch(e) { console.error('[Mod ' + ev + ']', e); } }" +
+			"  }" +
+			"  var lns = (window.__eaglerModListeners && window.__eaglerModListeners[ev]) || [];" +
+			"  for (var j = 0; j < lns.length; j++) {" +
+			"    try { lns[j](a, b, c); } catch(e) { console.error('[Mod listener ' + ev + ']', e); } }" +
+			"};" +
+			"window.__eaglerDispatchModStringEvent = function(ev, str) {" +
+			"  var list = window.__eaglerModsList || [];" +
+			"  for (var i = 0; i < list.length; i++) {" +
+			"    var fn = list[i][ev];" +
+			"    if (typeof fn === 'function') { try { fn.call(list[i], str); } catch(e) { console.error('[Mod ' + ev + ']', e); } }" +
+			"  }" +
+			"  var lns = (window.__eaglerModListeners && window.__eaglerModListeners[ev]) || [];" +
+			"  for (var j = 0; j < lns.length; j++) {" +
+			"    try { lns[j](str); } catch(e) { console.error('[Mod listener ' + ev + ']', e); } }" +
+			"};")
+	public static native void initModBridge(ModDrawStringFn drawStr, ModDrawRectFn drawRect, ModChatFn chat, ModChatFn sendChat,
+			ModGetNumberFn getFPS, ModGetNumberFn getX, ModGetNumberFn getY, ModGetNumberFn getZ,
+			ModGetNumberFn getYaw, ModGetNumberFn getPitch, ModGetStringFn getPlayerName, ModGetNumberFn isInWorld,
+			ModEngineActionFn engineAct, ModEngineQueryFn engineQry);
+
+	@JSBody(params = {}, script = "if (window.__eaglerResetMods) { window.__eaglerResetMods(); }")
+	public static native void resetModsJS();
+
+	@JSBody(params = { "code" }, script = "try { (0, eval)(code); return ''; } catch(e) { return String(e && e.message ? e.message : e); }")
+	public static native String evalModScript(String code);
+
+	@JSBody(params = { "ev", "a", "b", "c" }, script = "if (window.__eaglerDispatchModEvent) { window.__eaglerDispatchModEvent(ev, a, b, c); }")
+	public static native void dispatchModEvent(String ev, double a, double b, double c);
+
+	@JSBody(params = { "ev", "str" }, script = "if (window.__eaglerDispatchModStringEvent) { window.__eaglerDispatchModStringEvent(ev, str); }")
+	public static native void dispatchModStringEvent(String ev, String str);
 }

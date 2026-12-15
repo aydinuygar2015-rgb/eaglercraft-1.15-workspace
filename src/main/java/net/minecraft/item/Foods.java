@@ -42,6 +42,7 @@ public class Foods {
     public static final Food SUSPICIOUS_STEW = buildStew(6);
     public static final Food SWEET_BERRIES = (new Food.Builder()).hunger(2).saturation(0.1F).build();
     public static final Food TROPICAL_FISH = (new Food.Builder()).hunger(1).saturation(0.1F).build();
+    public static final Food HONEY_BOTTLE = (new Food.Builder()).hunger(6).saturation(0.1F).build();
 
     private static Food buildStew(int p_221412_0_) {
         return (new Food.Builder()).hunger(p_221412_0_).saturation(0.6F).build();

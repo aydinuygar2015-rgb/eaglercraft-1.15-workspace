@@ -890,6 +890,13 @@ public class Items {
     public static final Item LANTERN = register(Blocks.LANTERN, ItemGroup.DECORATIONS);
     public static final Item SWEET_BERRIES = register("sweet_berries", new BlockNamedItem(Blocks.SWEET_BERRY_BUSH, (new Item.Properties()).group(ItemGroup.FOOD).food(Foods.SWEET_BERRIES)));
     public static final Item CAMPFIRE = register(Blocks.CAMPFIRE, ItemGroup.DECORATIONS);
+    public static final Item HONEY_BLOCK = register(Blocks.HONEY_BLOCK, ItemGroup.REDSTONE);
+    public static final Item HONEY_BOTTLE = register("honey_bottle", new HoneyBottleItem((new Item.Properties()).food(Foods.HONEY_BOTTLE).containerItem(GLASS_BOTTLE).group(ItemGroup.FOOD).maxStackSize(16)));
+    public static final Item HONEYCOMB = register("honeycomb", new Item((new Item.Properties()).group(ItemGroup.MATERIALS)));
+public static final Item BEE_SPAWN_EGG = register("bee_spawn_egg", new SpawnEggItem(EntityType.BEE, 15582019, 4400155, (new Item.Properties()).group(ItemGroup.MISC)));
+public static final Item BEE_NEST = register(Blocks.BEE_NEST, ItemGroup.DECORATIONS);
+public static final Item BEEHIVE = register(Blocks.BEEHIVE, ItemGroup.DECORATIONS);
+public static final Item HONEYCOMB_BLOCK = register(Blocks.HONEYCOMB_BLOCK, ItemGroup.BUILDING_BLOCKS);
 
     private static Item register(Block p_221545_0_) {
         return register(new BlockItem(p_221545_0_, new Item.Properties()));

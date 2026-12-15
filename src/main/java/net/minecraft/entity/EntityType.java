@@ -5,6 +5,7 @@ import java.util.Optional;
 import net.lax1dude.eaglercraft.EaglercraftUUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import net.minecraft.entity.passive.BeeEntity;
 import net.minecraft.entity.boss.WitherEntity;
 import net.minecraft.entity.boss.dragon.EnderDragonEntity;
 import net.minecraft.entity.effect.LightningBoltEntity;
@@ -236,6 +237,7 @@ public class EntityType<T extends Entity> {
    public static final EntityType<RavagerEntity> RAVAGER = register("ravager", EntityType.Builder.create(RavagerEntity::new, EntityClassification.MONSTER).size(1.95F, 2.2F));
    public static final EntityType<LightningBoltEntity> LIGHTNING_BOLT = register("lightning_bolt", EntityType.Builder.<LightningBoltEntity>create(EntityClassification.MISC).disableSerialization().size(0.0F, 0.0F));
    public static final EntityType<PlayerEntity> PLAYER = register("player", EntityType.Builder.<PlayerEntity>create(EntityClassification.MISC).disableSerialization().disableSummoning().size(0.6F, 1.8F));
+   public static final EntityType<BeeEntity> BEE = register("bee", EntityType.Builder.create(BeeEntity::new, EntityClassification.CREATURE).size(0.7F, 0.6F));
    public static final EntityType<FishingBobberEntity> FISHING_BOBBER = register("fishing_bobber", EntityType.Builder.<FishingBobberEntity>create(EntityClassification.MISC).disableSerialization().disableSummoning().size(0.25F, 0.25F));
    private final EntityType.IFactory<T> factory;
    private final EntityClassification classification;

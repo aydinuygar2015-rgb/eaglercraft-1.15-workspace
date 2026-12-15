@@ -39,7 +39,7 @@ public class VideoSettingsScreen extends Screen {
                 String unsupportedReason = EaglerDeferredPipeline.getReasonUnsupported();
                 this.mc.displayGuiScreen(new GuiShadersNotSupported(this, unsupportedReason != null ? unsupportedReason : "Shaders are not supported on this device"));
             }
-        })).active = false;
+        })).active = true;
         this.addButton(new Button(this.width / 2 + 5, this.height - 27, 150, 20, I18n.format("gui.done"), (p_213106_1_) -> {
             this.mc.gameSettings.saveOptions();
             this.mc.mainWindow.update();

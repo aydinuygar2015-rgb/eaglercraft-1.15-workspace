@@ -25,6 +25,7 @@ public class BufferBuilder {
     private static final int HFP_VERTEX_STRIDE = 20;
     private static final float HFP_MODEL_ORIGIN = 8.0F;
     private final boolean directChunkHfp;
+    private final byte[] hfpQuadScratch = new byte[80];
     private ByteBuffer byteBuffer;
     private IntBuffer rawIntBuffer;
     private ShortBuffer rawShortBuffer;
@@ -230,15 +231,17 @@ public class BufferBuilder {
     }
 
     private static float getHfpDistanceSq(ByteBuffer buffer, float xCenter, float yCenter, float zCenter, int start) {
-        float x = 0.0F;
-        float y = 0.0F;
-        float z = 0.0F;
-        for (int vertex = 0; vertex < 4; ++vertex) {
-            int offset = start + vertex * HFP_VERTEX_STRIDE;
-            x += (float) (buffer.getShort(offset) & 65535) * (1.0F / 256.0F);
-            y += (float) (buffer.getShort(offset + 2) & 65535) * (1.0F / 256.0F);
-            z += (float) (buffer.getShort(offset + 4) & 65535) * (1.0F / 256.0F);
-        }
+        final float scale = 1.0F / 256.0F;
+        int o0 = start;
+        int o1 = start + HFP_VERTEX_STRIDE;
+        int o2 = start + HFP_VERTEX_STRIDE * 2;
+        int o3 = start + HFP_VERTEX_STRIDE * 3;
+        float x = ((buffer.getShort(o0) & 65535) + (buffer.getShort(o1) & 65535)
+                + (buffer.getShort(o2) & 65535) + (buffer.getShort(o3) & 65535)) * scale;
+        float y = ((buffer.getShort(o0 + 2) & 65535) + (buffer.getShort(o1 + 2) & 65535)
+                + (buffer.getShort(o2 + 2) & 65535) + (buffer.getShort(o3 + 2) & 65535)) * scale;
+        float z = ((buffer.getShort(o0 + 4) & 65535) + (buffer.getShort(o1 + 4) & 65535)
+                + (buffer.getShort(o2 + 4) & 65535) + (buffer.getShort(o3 + 4) & 65535)) * scale;
         float xDist = x * 0.25F - xCenter;
         float yDist = y * 0.25F - yCenter;
         float zDist = z * 0.25F - zCenter;
@@ -535,9 +538,9 @@ public class BufferBuilder {
         int sourceStride = this.vertexFormat.getIntegerSize();
         this.growBuffer(HFP_VERTEX_STRIDE * 4);
         int offset = this.getBufferSizeBytes();
-        float finalXOffset = xOffset + (float) this.xOffset;
-        float finalYOffset = yOffset + (float) this.yOffset;
-        float finalZOffset = zOffset + (float) this.zOffset;
+        float offX = xOffset + (float) this.xOffset + HFP_MODEL_ORIGIN;
+        float offY = yOffset + (float) this.yOffset + HFP_MODEL_ORIGIN;
+        float offZ = zOffset + (float) this.zOffset + HFP_MODEL_ORIGIN;
 
         for (int i = 0; i < 4; ++i) {
             int source = i * sourceStride;
@@ -554,15 +557,16 @@ public class BufferBuilder {
                 color = color & 255 | red << 24 | green << 16 | blue << 8;
             }
 
-            this.putHfpVertex(offset,
-                    Float.intBitsToFloat(vertexData[source]) + finalXOffset + HFP_MODEL_ORIGIN,
-                    Float.intBitsToFloat(vertexData[source + 1]) + finalYOffset + HFP_MODEL_ORIGIN,
-                    Float.intBitsToFloat(vertexData[source + 2]) + finalZOffset + HFP_MODEL_ORIGIN,
+            this.packHfpVertexToScratch(i * HFP_VERTEX_STRIDE,
+                    Float.intBitsToFloat(vertexData[source]) + offX,
+                    Float.intBitsToFloat(vertexData[source + 1]) + offY,
+                    Float.intBitsToFloat(vertexData[source + 2]) + offZ,
                     color, Float.intBitsToFloat(vertexData[source + 4]),
                     Float.intBitsToFloat(vertexData[source + 5]), vertexBrightness[i]);
-            offset += HFP_VERTEX_STRIDE;
         }
 
+        this.byteBuffer.position(offset);
+        this.byteBuffer.put(this.hfpQuadScratch, 0, HFP_VERTEX_STRIDE * 4);
         this.vertexCount += 4;
     }
 
@@ -582,21 +586,17 @@ public class BufferBuilder {
         if (this.directChunkHfp) {
             this.growBuffer(HFP_VERTEX_STRIDE * 4);
             int offset = this.getBufferSizeBytes();
-            this.putHfpVertex(offset, (float) ((double) x0 + this.xOffset) + HFP_MODEL_ORIGIN,
-                    (float) ((double) y0 + this.yOffset) + HFP_MODEL_ORIGIN,
-                    (float) ((double) z0 + this.zOffset) + HFP_MODEL_ORIGIN, color, u0, v0, lightmap);
-            offset += HFP_VERTEX_STRIDE;
-            this.putHfpVertex(offset, (float) ((double) x1 + this.xOffset) + HFP_MODEL_ORIGIN,
-                    (float) ((double) y1 + this.yOffset) + HFP_MODEL_ORIGIN,
-                    (float) ((double) z1 + this.zOffset) + HFP_MODEL_ORIGIN, color, u1, v1, lightmap);
-            offset += HFP_VERTEX_STRIDE;
-            this.putHfpVertex(offset, (float) ((double) x2 + this.xOffset) + HFP_MODEL_ORIGIN,
-                    (float) ((double) y2 + this.yOffset) + HFP_MODEL_ORIGIN,
-                    (float) ((double) z2 + this.zOffset) + HFP_MODEL_ORIGIN, color, u2, v2, lightmap);
-            offset += HFP_VERTEX_STRIDE;
-            this.putHfpVertex(offset, (float) ((double) x3 + this.xOffset) + HFP_MODEL_ORIGIN,
-                    (float) ((double) y3 + this.yOffset) + HFP_MODEL_ORIGIN,
-                    (float) ((double) z3 + this.zOffset) + HFP_MODEL_ORIGIN, color, u3, v3, lightmap);
+            float offX = (float) this.xOffset + HFP_MODEL_ORIGIN;
+            float offY = (float) this.yOffset + HFP_MODEL_ORIGIN;
+            float offZ = (float) this.zOffset + HFP_MODEL_ORIGIN;
+
+            this.packHfpVertexToScratch(0, x0 + offX, y0 + offY, z0 + offZ, color, u0, v0, lightmap);
+            this.packHfpVertexToScratch(HFP_VERTEX_STRIDE, x1 + offX, y1 + offY, z1 + offZ, color, u1, v1, lightmap);
+            this.packHfpVertexToScratch(HFP_VERTEX_STRIDE * 2, x2 + offX, y2 + offY, z2 + offZ, color, u2, v2, lightmap);
+            this.packHfpVertexToScratch(HFP_VERTEX_STRIDE * 3, x3 + offX, y3 + offY, z3 + offZ, color, u3, v3, lightmap);
+
+            this.byteBuffer.position(offset);
+            this.byteBuffer.put(this.hfpQuadScratch, 0, HFP_VERTEX_STRIDE * 4);
             this.vertexCount += 4;
             return;
         }
@@ -620,14 +620,54 @@ public class BufferBuilder {
         this.vertexCount += 4;
     }
 
-    private void putHfpVertex(int offset, float x, float y, float z, int color, float u, float v, int light) {
-        this.byteBuffer.putShort(offset, ModelVertexUtil.denormalizeVertexPositionFloatAsShort(x));
-        this.byteBuffer.putShort(offset + 2, ModelVertexUtil.denormalizeVertexPositionFloatAsShort(y));
-        this.byteBuffer.putShort(offset + 4, ModelVertexUtil.denormalizeVertexPositionFloatAsShort(z));
-        this.byteBuffer.putInt(offset + 8, color);
-        this.byteBuffer.putShort(offset + 12, ModelVertexUtil.denormalizeVertexTextureFloatAsShort(u));
-        this.byteBuffer.putShort(offset + 14, ModelVertexUtil.denormalizeVertexTextureFloatAsShort(v));
-        this.byteBuffer.putInt(offset + 16, ModelVertexUtil.encodeLightMapTexCoord(light));
+    private void packHfpVertexToScratch(int offset, float x, float y, float z, int color, float u, float v, int light) {
+        byte[] dst = this.hfpQuadScratch;
+        short sx = ModelVertexUtil.denormalizeVertexPositionFloatAsShort(x);
+        short sy = ModelVertexUtil.denormalizeVertexPositionFloatAsShort(y);
+        short sz = ModelVertexUtil.denormalizeVertexPositionFloatAsShort(z);
+        short su = ModelVertexUtil.denormalizeVertexTextureFloatAsShort(u);
+        short sv = ModelVertexUtil.denormalizeVertexTextureFloatAsShort(v);
+        int encLight = ModelVertexUtil.encodeLightMapTexCoord(light);
+
+        if (LITTLE_ENDIAN) {
+            dst[offset] = (byte) sx;
+            dst[offset + 1] = (byte) (sx >>> 8);
+            dst[offset + 2] = (byte) sy;
+            dst[offset + 3] = (byte) (sy >>> 8);
+            dst[offset + 4] = (byte) sz;
+            dst[offset + 5] = (byte) (sz >>> 8);
+            dst[offset + 8] = (byte) color;
+            dst[offset + 9] = (byte) (color >>> 8);
+            dst[offset + 10] = (byte) (color >>> 16);
+            dst[offset + 11] = (byte) (color >>> 24);
+            dst[offset + 12] = (byte) su;
+            dst[offset + 13] = (byte) (su >>> 8);
+            dst[offset + 14] = (byte) sv;
+            dst[offset + 15] = (byte) (sv >>> 8);
+            dst[offset + 16] = (byte) encLight;
+            dst[offset + 17] = (byte) (encLight >>> 8);
+            dst[offset + 18] = (byte) (encLight >>> 16);
+            dst[offset + 19] = (byte) (encLight >>> 24);
+        } else {
+            dst[offset] = (byte) (sx >>> 8);
+            dst[offset + 1] = (byte) sx;
+            dst[offset + 2] = (byte) (sy >>> 8);
+            dst[offset + 3] = (byte) sy;
+            dst[offset + 4] = (byte) (sz >>> 8);
+            dst[offset + 5] = (byte) sz;
+            dst[offset + 8] = (byte) (color >>> 24);
+            dst[offset + 9] = (byte) (color >>> 16);
+            dst[offset + 10] = (byte) (color >>> 8);
+            dst[offset + 11] = (byte) color;
+            dst[offset + 12] = (byte) (su >>> 8);
+            dst[offset + 13] = (byte) su;
+            dst[offset + 14] = (byte) (sv >>> 8);
+            dst[offset + 15] = (byte) sv;
+            dst[offset + 16] = (byte) (encLight >>> 24);
+            dst[offset + 17] = (byte) (encLight >>> 16);
+            dst[offset + 18] = (byte) (encLight >>> 8);
+            dst[offset + 19] = (byte) encLight;
+        }
     }
 
     private void putBlockVertex(int offset, float x, float y, float z, int color, float u, float v, int light) {

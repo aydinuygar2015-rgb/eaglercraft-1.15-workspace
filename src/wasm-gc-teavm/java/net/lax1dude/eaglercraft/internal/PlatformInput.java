@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.teavm.interop.Import;
+import org.teavm.jso.JSBody;
 import org.teavm.jso.JSObject;
 import org.teavm.jso.JSProperty;
 import org.teavm.jso.browser.Window;
@@ -98,9 +99,12 @@ public class PlatformInput {
 
 	private static int mouseX = 0;
 	private static int mouseY = 0;
+	private static double grabAccumX = 0.0D;
+	private static double grabAccumY = 0.0D;
 	private static float mouseDX = 0.0f;
 	private static float mouseDY = 0.0f;
 	private static float mouseDWheel = 0.0f;
+	private static boolean rawMouseInput = true;
 	private static boolean enableRepeatEvents = true;
 	private static boolean isWindowFocused = true;
 	private static boolean isMouseOverWindow = true;
@@ -119,10 +123,72 @@ public class PlatformInput {
 
 	private static Map<String, LegacyKeycodeTranslator.LegacyKeycode> keyCodeTranslatorMap = null;
 
+	@JSBody(params = { "win" }, script = ""
+			+ "var nav = win.navigator;"
+			+ "if(!nav || !nav.keyboard || !nav.keyboard.lock) return;"
+			+ "var doc = win.document;"
+			+ "var isFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || (win.matchMedia && win.matchMedia(\"(display-mode: fullscreen)\").matches));"
+			+ "if(isFs) {"
+			+ "  nav.keyboard.lock().catch(function() {});"
+			+ "} else if(nav.keyboard.unlock) {"
+			+ "  try { nav.keyboard.unlock(); } catch(e) {}"
+			+ "}")
+	private static native void syncKeyboardLockJS(Window win);
+
+	@JSBody(params = { "win" }, script = ""
+			+ "if(win.__eaglerInputShieldInstalled) return;"
+			+ "win.__eaglerInputShieldInstalled = true;"
+			+ "win.addEventListener(\"wheel\", function(e) {"
+			+ "  if(e.ctrlKey || e.metaKey || (win.document && win.document.pointerLockElement)) {"
+			+ "    e.preventDefault();"
+			+ "  }"
+			+ "}, { passive: false, capture: true });"
+			+ "var blockedCtrl = {"
+			+ "  \"KeyW\": true, \"KeyT\": true, \"KeyN\": true, \"KeyR\": true,"
+			+ "  \"KeyS\": true, \"KeyP\": true, \"KeyF\": true, \"KeyG\": true,"
+			+ "  \"KeyH\": true, \"KeyJ\": true, \"KeyU\": true, \"KeyD\": true,"
+			+ "  \"KeyL\": true, \"KeyK\": true, \"KeyE\": true, \"KeyO\": true,"
+			+ "  \"Tab\": true, \"Minus\": true, \"Equal\": true, \"Digit0\": true,"
+			+ "  \"NumpadAdd\": true, \"NumpadSubtract\": true, \"Numpad0\": true"
+			+ "};"
+			+ "win.addEventListener(\"keydown\", function(e) {"
+			+ "  var locked = !!(win.document && win.document.pointerLockElement);"
+			+ "  if((e.ctrlKey || e.metaKey) && (blockedCtrl[e.code] || (locked && e.code === \"KeyA\"))) {"
+			+ "    e.preventDefault();"
+			+ "  }"
+			+ "  if(e.code === \"Tab\" || e.code === \"AltLeft\" || e.code === \"AltRight\" || (e.code && /^F([1-9]|1[0-2])$/.test(e.code))) {"
+			+ "    e.preventDefault();"
+			+ "  }"
+			+ "}, { capture: true });"
+			+ "var syncLock = function() {"
+			+ "  var nav = win.navigator;"
+			+ "  if(!nav || !nav.keyboard || !nav.keyboard.lock) return;"
+			+ "  var doc = win.document;"
+			+ "  var isFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || (win.matchMedia && win.matchMedia(\"(display-mode: fullscreen)\").matches));"
+			+ "  if(isFs) {"
+			+ "    nav.keyboard.lock().catch(function() {});"
+			+ "  } else if(nav.keyboard.unlock) {"
+			+ "    try { nav.keyboard.unlock(); } catch(err) {}"
+			+ "  }"
+			+ "};"
+			+ "win.document.addEventListener(\"fullscreenchange\", syncLock);"
+			+ "win.document.addEventListener(\"webkitfullscreenchange\", syncLock);"
+			+ "win.document.addEventListener(\"mozfullscreenchange\", syncLock);"
+			+ "win.document.addEventListener(\"pointerlockchange\", syncLock);"
+			+ "win.addEventListener(\"beforeunload\", function(e) {"
+			+ "  if(win.document && win.document.pointerLockElement) {"
+			+ "    e.preventDefault();"
+			+ "    e.returnValue = \"\";"
+			+ "    return \"\";"
+			+ "  }"
+			+ "});")
+	private static native void installBrowserInputShield(Window win);
+
 	static void initContext(Window window, HTMLElement parent_, HTMLCanvasElement canvaz) {
 		win = window;
 		parent = parent_;
 		canvas = canvaz;
+		installBrowserInputShield(win);
 		canvas.getStyle().setProperty("cursor", "default");
 		isMouseGrabSupported = mouseGrabSupported0();
 		fullscreenSupported = supportsFullscreen0();
@@ -341,6 +407,13 @@ public class PlatformInput {
 	private static final int EVENT_INPUT_MOUSE_EXIT = 8;
 	private static final int EVENT_INPUT_WINDOW_RESIZE = 9;
 
+	private static void centerVirtualCursor() {
+		if (windowWidth > 0 && windowHeight > 0) {
+			mouseX = windowWidth / 2;
+			mouseY = windowHeight / 2;
+		}
+	}
+
 	static void handleJSEvent(PlatformRuntime.JSEagRuntimeEvent evt) {
 		switch (evt.getEventType() & 31) {
 			case EVENT_INPUT_MOUSE: {
@@ -348,6 +421,7 @@ public class PlatformInput {
 				int type = obj.getEventType();
 				int posX = (int) (obj.getPosX() * windowDPI);
 				int posY = windowHeight - (int) (obj.getPosY() * windowDPI) - 1;
+				boolean grabbed = isMouseGrabbed() || isPointerLocked();
 				switch (type) {
 					case EVENT_MOUSE_DOWN: {
 						handleWindowFocus();
@@ -356,8 +430,11 @@ public class PlatformInput {
 						if (button >= 0 && button < buttonStates.length) {
 							buttonStates[button] = true;
 						}
-						int downX = isMouseGrabbed() ? mouseX : posX;
-						int downY = isMouseGrabbed() ? mouseY : posY;
+						if (grabbed) {
+							centerVirtualCursor();
+						}
+						int downX = grabbed ? mouseX : posX;
+						int downY = grabbed ? mouseY : posY;
 						mouseEvents.add(new VMouseEvent(downX, downY, button, 0.0f, EVENT_MOUSE_DOWN));
 						break;
 					}
@@ -367,29 +444,43 @@ public class PlatformInput {
 						if (button >= 0 && button < buttonStates.length) {
 							buttonStates[button] = false;
 						}
-						int upX = isMouseGrabbed() ? mouseX : posX;
-						int upY = isMouseGrabbed() ? mouseY : posY;
+						if (grabbed) {
+							centerVirtualCursor();
+						}
+						int upX = grabbed ? mouseX : posX;
+						int upY = grabbed ? mouseY : posY;
 						mouseEvents.add(new VMouseEvent(upX, upY, button, 0.0f, EVENT_MOUSE_UP));
 						break;
 					}
 					case EVENT_MOUSE_MOVE: {
-						if (isMouseGrabbed()) {
-							mouseDX += obj.getMovementX();
-							mouseDY -= obj.getMovementY();
-							mouseX += (int) (obj.getMovementX() * windowDPI);
-							mouseY -= (int) (obj.getMovementY() * windowDPI);
+						if (grabbed) {
+							centerVirtualCursor();
+							int mx = obj.getMovementX();
+							int my = obj.getMovementY();
+							if (Math.abs(mx) <= 700 && Math.abs(my) <= 700) {
+								mouseDX += mx;
+								mouseDY -= my;
+								grabAccumX += mx * (double) windowDPI;
+								grabAccumY -= my * (double) windowDPI;
+								mouseEvents.add(new VMouseEvent((int) grabAccumX, (int) grabAccumY, -1, 0.0f, EVENT_MOUSE_MOVE));
+							}
 						} else {
 							mouseX = posX;
 							mouseY = posY;
+							grabAccumX = posX;
+							grabAccumY = posY;
+							mouseEvents.add(new VMouseEvent(mouseX, mouseY, -1, 0.0f, EVENT_MOUSE_MOVE));
 						}
-						mouseEvents.add(new VMouseEvent(mouseX, mouseY, -1, 0.0f, EVENT_MOUSE_MOVE));
 						break;
 					}
 					case EVENT_MOUSE_WHEEL: {
 						float wheel = -obj.getWheel();
 						mouseDWheel += wheel;
-						int wheelX = isMouseGrabbed() ? mouseX : posX;
-						int wheelY = isMouseGrabbed() ? mouseY : posY;
+						if (grabbed) {
+							centerVirtualCursor();
+						}
+						int wheelX = grabbed ? mouseX : posX;
+						int wheelY = grabbed ? mouseY : posY;
 						mouseEvents.add(new VMouseEvent(wheelX, wheelY, -1, wheel, EVENT_MOUSE_WHEEL));
 						break;
 					}
@@ -495,6 +586,9 @@ public class PlatformInput {
 			}
 			case EVENT_INPUT_FOCUS: {
 				isWindowFocused = true;
+				if (win != null) {
+					syncKeyboardLockJS(win);
+				}
 				break;
 			}
 			case EVENT_INPUT_BLUR: {
@@ -520,6 +614,9 @@ public class PlatformInput {
 				if ((mask & EVENT_RESIZE_WINDOW) != 0) {
 					windowWidth = obj.getWindowWidth();
 					windowHeight = obj.getWindowHeight();
+					if (isMouseGrabbed() || isPointerLocked()) {
+						centerVirtualCursor();
+					}
 					if (!useVisualViewport) {
 						visualViewportX = 0;
 						visualViewportY = 0;
@@ -566,6 +663,9 @@ public class PlatformInput {
 			isWindowFocused = true;
 		}
 		isMouseOverWindow = true;
+		if (win != null) {
+			syncKeyboardLockJS(win);
+		}
 	}
 
 	public static int getWindowWidth() {
@@ -931,10 +1031,16 @@ public class PlatformInput {
 	}
 
 	public static int mouseGetX() {
+		if (isMouseGrabbed() || isPointerLocked()) {
+			centerVirtualCursor();
+		}
 		return mouseX;
 	}
 
 	public static int mouseGetY() {
+		if (isMouseGrabbed() || isPointerLocked()) {
+			centerVirtualCursor();
+		}
 		return mouseY;
 	}
 
@@ -954,12 +1060,33 @@ public class PlatformInput {
 
 	public static void mouseSetGrabbed(boolean grab) {
 		if (isMouseGrabSupported) {
+			mouseDX = 0.0f;
+			mouseDY = 0.0f;
+			centerVirtualCursor();
+			grabAccumX = mouseX;
+			grabAccumY = mouseY;
 			mouseSetGrabbed0(grab);
+			if (grab && win != null) {
+				syncKeyboardLockJS(win);
+			}
+		}
+	}
+
+	public static void setRawMouseInput(boolean enable) {
+		rawMouseInput = true;
+		if (isMouseGrabSupported) {
+			setRawMouseInput0(true);
+		}
+		if (isMouseGrabbed() || isPointerLocked()) {
+			centerVirtualCursor();
 		}
 	}
 
 	@Import(module = "platformInput", name = "mouseSetGrabbed")
 	private static native void mouseSetGrabbed0(boolean grab);
+
+	@Import(module = "platformInput", name = "setRawMouseInput")
+	private static native void setRawMouseInput0(boolean enable);
 
 	@Import(module = "platformInput", name = "isMouseGrabSupported")
 	private static native boolean mouseGrabSupported0();
@@ -983,7 +1110,12 @@ public class PlatformInput {
 	}
 
 	public static void mouseSetCursorPosition(int x, int y) {
-		// obsolete
+		if (isMouseGrabbed() || isPointerLocked()) {
+			centerVirtualCursor();
+		} else {
+			mouseX = x;
+			mouseY = y;
+		}
 	}
 
 	public static boolean mouseIsInsideWindow() {
@@ -1099,6 +1231,9 @@ public class PlatformInput {
 	public static void toggleFullscreen() {
 		if (fullscreenSupported) {
 			toggleFullscreen0();
+			if (win != null) {
+				syncKeyboardLockJS(win);
+			}
 		}
 	}
 

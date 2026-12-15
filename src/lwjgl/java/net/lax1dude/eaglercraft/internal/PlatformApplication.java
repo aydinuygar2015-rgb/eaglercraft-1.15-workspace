@@ -325,5 +325,9 @@ public class PlatformApplication {
     public static void setMCServerWindowGlobal(String str) {
 
     }
-
+public static void initModBridge(Object... args) {}
+	public static void resetModsJS() {}
+	public static String evalModScript(String code) { return ""; }
+	public static void dispatchModEvent(String ev, double a, double b, double c) {}
+	public static void dispatchModStringEvent(String ev, String str) {}
 }

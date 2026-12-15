@@ -63,8 +63,9 @@ public class MouseHelper {
                this.cursorPosCallback(0L, eventX, eventY);
             }
          } else {
-            this.mouseX = Mouse.getEventX();
+            if (!this.mouseGrabbed) {            this.mouseX = Mouse.getEventX();
             this.mouseY = (double)this.minecraft.mainWindow.getHeight() - (double)Mouse.getEventY();
+            }
             this.mouseButtonCallback(0L, button, Mouse.getEventButtonState() ? 1 : 0, 0);
          }
       }
@@ -207,8 +208,12 @@ public class MouseHelper {
 
       this.minecraft.getProfiler().startSection("mouse");
       if (this.isMouseGrabbed() && this.minecraft.isGameFocused()) {
-         this.xVelocity += xpos - this.mouseX;
-         this.yVelocity += ypos - this.mouseY;
+         double dx = xpos - this.mouseX;
+         double dy = ypos - this.mouseY;
+         if (Math.abs(dx) <= 280.0D && Math.abs(dy) <= 280.0D) {
+            this.xVelocity += dx;
+            this.yVelocity += dy;
+         }
       }
 
       this.mouseX = xpos;
